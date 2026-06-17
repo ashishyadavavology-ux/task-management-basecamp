@@ -89,10 +89,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:card", content: "summary" },
       { name: "twitter:title", content: "Basecamp — Project management for modern teams" },
       { name: "twitter:description", content: "Kanban boards, real-time collaboration and calm project management." },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/9ae6085e-6104-446c-b9f1-6155b30375d0/id-preview-25d504a1--f2d9cec6-0e17-4251-864d-92a709b56426.lovable.app-1780996195937.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/9ae6085e-6104-446c-b9f1-6155b30375d0/id-preview-25d504a1--f2d9cec6-0e17-4251-864d-92a709b56426.lovable.app-1780996195937.png" },
     ],
     links: [
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "apple-touch-icon", href: "/favicon.svg" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {

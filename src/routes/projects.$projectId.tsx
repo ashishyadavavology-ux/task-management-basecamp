@@ -1,6 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ArrowLeft, LayoutGrid, List, CalendarDays } from "lucide-react";
 import { format } from "date-fns";
+import { useState } from "react";
 import { AppShell, PageHeaderAction } from "@/components/app-shell";
 import { KanbanBoard } from "@/components/kanban-board";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -24,19 +25,15 @@ export const Route = createFileRoute("/projects/$projectId")({
 
 function ProjectDetail() {
   const { projectId } = Route.useParams();
-  const { projects, userById, createTask } = useAppData();
+  const { projects, userById } = useAppData();
+  const [addTaskOpen, setAddTaskOpen] = useState(false);
   const project = projects.find((p) => p.id === projectId);
   const tasks = useBoardStore((s) => s.tasks).filter((t) => t.projectId === projectId);
 
   if (!project) throw notFound();
 
-  const handleAddTask = () => {
-    const title = window.prompt("Task title");
-    if (title?.trim()) createTask(projectId, title.trim());
-  };
-
   return (
-    <AppShell action={<PageHeaderAction label="Add task" onClick={handleAddTask} />}>
+    <AppShell action={<PageHeaderAction label="Add task" onClick={() => setAddTaskOpen(true)} />}>
       <div className="mx-auto max-w-7xl space-y-5">
         <Link to="/projects" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" /> Projects
@@ -72,7 +69,11 @@ function ProjectDetail() {
           </TabsList>
 
           <TabsContent value="board" className="mt-4">
-            <KanbanBoard projectId={project.id} />
+            <KanbanBoard
+              projectId={project.id}
+              addOpen={addTaskOpen}
+              onAddOpenChange={setAddTaskOpen}
+            />
           </TabsContent>
 
           <TabsContent value="list" className="mt-4">

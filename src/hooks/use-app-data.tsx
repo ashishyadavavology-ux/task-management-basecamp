@@ -28,6 +28,7 @@ import {
   createProject,
   createTask,
   deleteProject,
+  deleteTask as deleteTaskFromDb,
   fetchPendingInvites,
   fetchWorkspaceData,
   markNotificationsRead,
@@ -39,6 +40,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./use-auth";
 import type { MemberFormInput } from "@/components/member-form-dialog";
+import type { TaskFormInput } from "@/components/task-form-dialog";
 import { useBoardStore } from "@/lib/board-store";
 
 type Workspace = { id: string; name: string; plan: string; memberCount: number; ownerId: string };
@@ -79,7 +81,9 @@ type AppDataContextValue = {
   addMember: (input: MemberFormInput) => Promise<void>;
   editMember: (userId: string, input: MemberFormInput) => Promise<void>;
   removeMember: (userId: string) => Promise<void>;
-  createTask: (projectId: string, title: string) => Promise<void>;
+  createTask: (projectId: string, input: TaskFormInput) => Promise<void>;
+  deleteTask: (taskId: string) => Promise<void>;
+  updateTask: (taskId: string, input: TaskFormInput) => Promise<void>;
   moveTask: (taskId: string, toStatus: TaskStatus, toIndex: number) => Promise<void>;
   sendProjectMessage: (projectId: string, body: string) => Promise<void>;
   saveProfile: (patch: { full_name?: string; title?: string }) => Promise<void>;
@@ -280,12 +284,42 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     toast.success("Member removed");
   };
 
-  const handleCreateTask = async (projectId: string, title: string) => {
+  const handleCreateTask = async (projectId: string, input: TaskFormInput) => {
     if (!user) return;
-    const task = await createTask(projectId, user.id, { title });
+    const task = await createTask(projectId, user.id, input);
     setTasks((t) => [...t, task]);
     useBoardStore.getState().addTask(task);
-    toast.success("Task added");
+    toast.success("Task created");
+  };
+
+  const handleDeleteTask = async (taskId: string) => {
+    if (!isOwner) return;
+    await deleteTaskFromDb(taskId);
+    setTasks((t) => t.filter((x) => x.id !== taskId));
+    useBoardStore.getState().deleteTask(taskId);
+    toast.success("Task deleted");
+  };
+
+  const handleUpdateTask = async (taskId: string, input: TaskFormInput) => {
+    await updateTaskInDb(taskId, {
+      title: input.title,
+      description: input.description,
+      priority: input.priority,
+      dueDate: input.dueDate,
+      assigneeId: input.assigneeId,
+      status: input.status,
+    });
+    const patch = {
+      title: input.title,
+      description: input.description || "",
+      priority: input.priority || "medium",
+      dueDate: input.dueDate ?? null,
+      assigneeId: input.assigneeId ?? null,
+      status: input.status || "todo",
+    } as const;
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, ...patch } : t)));
+    useBoardStore.getState().updateTask(taskId, patch);
+    toast.success("Task updated");
   };
 
   const handleMoveTask = async (taskId: string, toStatus: TaskStatus, toIndex: number) => {
@@ -347,6 +381,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       editMember: handleEditMember,
       removeMember: handleRemoveMember,
       createTask: handleCreateTask,
+      deleteTask: handleDeleteTask,
+      updateTask: handleUpdateTask,
       moveTask: handleMoveTask,
       sendProjectMessage: handleSendMessage,
       saveProfile: handleSaveProfile,

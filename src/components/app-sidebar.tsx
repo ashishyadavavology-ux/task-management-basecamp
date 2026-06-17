@@ -2,10 +2,10 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard,
   FolderKanban,
+  ClipboardList,
   CalendarDays,
   Users,
   MessageSquare,
-  Bell,
   Settings,
   Shield,
   LogOut,
@@ -30,10 +30,10 @@ import { useAuth } from "@/hooks/use-auth";
 const mainNav = [
   { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
   { title: "Projects", url: "/projects", icon: FolderKanban },
+  { title: "Task Management", url: "/tasks", icon: ClipboardList },
   { title: "Calendar", url: "/calendar", icon: CalendarDays },
   { title: "Team", url: "/team", icon: Users },
   { title: "Messages", url: "/messages", icon: MessageSquare },
-  { title: "Notifications", url: "/notifications", icon: Bell },
 ];
 
 const settingsNav = [
@@ -54,7 +54,7 @@ export function AppSidebar() {
         <Link to="/dashboard" className="block px-1 py-0.5">
           <BrandLogo size="sm" />
           <p className="mt-2 truncate px-1 text-[11px] font-medium text-muted-foreground group-data-[collapsible=icon]:hidden">
-            {workspace?.name || "Workspace"}
+            {me?.email || workspace?.name || "Workspace"}
           </p>
         </Link>
       </SidebarHeader>
@@ -136,8 +136,8 @@ export function AppSidebar() {
           <UserAvatar user={me} size="sm" />
           <div className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:hidden">
             <span className="truncate text-sm font-semibold">{me?.name}</span>
-            <span className="truncate text-xs capitalize text-muted-foreground">
-              {isOwner ? "owner · admin" : me?.role}
+            <span className="truncate text-xs text-muted-foreground">
+              {me?.email || (isOwner ? "owner · admin" : me?.role)}
             </span>
           </div>
         </Link>

@@ -436,9 +436,11 @@ export async function createTask(
   userId: string,
   input: {
     title: string;
+    description?: string;
     status?: TaskStatus;
     priority?: Priority;
     dueDate?: string | null;
+    assigneeId?: string | null;
   },
 ) {
   const { data: existing } = await supabase
@@ -456,9 +458,11 @@ export async function createTask(
     .insert({
       project_id: projectId,
       title: input.title,
+      description: input.description || "",
       status: input.status || "todo",
       priority: input.priority || "medium",
       due_date: input.dueDate || null,
+      assignee_id: input.assigneeId || null,
       position,
       created_by: userId,
     })
@@ -477,15 +481,31 @@ export async function createTask(
   return mapTask(data);
 }
 
+export async function deleteTask(taskId: string) {
+  const { error } = await supabase.from("tasks").delete().eq("id", taskId);
+  if (error) throw error;
+}
+
 export async function updateTaskInDb(
   taskId: string,
-  patch: Partial<{ status: TaskStatus; position: number; title: string; priority: Priority }>,
+  patch: Partial<{
+    status: TaskStatus;
+    position: number;
+    title: string;
+    description: string;
+    priority: Priority;
+    dueDate: string | null;
+    assigneeId: string | null;
+  }>,
 ) {
   const dbPatch: Record<string, unknown> = {};
   if (patch.status !== undefined) dbPatch.status = patch.status;
   if (patch.position !== undefined) dbPatch.position = patch.position;
   if (patch.title !== undefined) dbPatch.title = patch.title;
+  if (patch.description !== undefined) dbPatch.description = patch.description;
   if (patch.priority !== undefined) dbPatch.priority = patch.priority;
+  if (patch.dueDate !== undefined) dbPatch.due_date = patch.dueDate;
+  if (patch.assigneeId !== undefined) dbPatch.assignee_id = patch.assigneeId;
 
   const { error } = await supabase.from("tasks").update(dbPatch).eq("id", taskId);
   if (error) throw error;
