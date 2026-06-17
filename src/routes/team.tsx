@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { Mail, Pencil, Phone, UserPlus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -9,6 +9,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { MemberFormDialog } from "@/components/member-form-dialog";
 import { useAppData } from "@/hooks/use-app-data";
 import { toast } from "sonner";
+import { getUserDisplayName } from "@/lib/user-display";
 import type { User } from "@/lib/types";
 import {
   AlertDialog,
@@ -37,6 +38,10 @@ function Team() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<User | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+
+  if (!isOwner) {
+    return <Navigate to="/dashboard" />;
+  }
 
   const handleAdd = () => {
     setEditing(null);
@@ -103,7 +108,7 @@ function Team() {
                 )}
                 <UserAvatar user={u} size="lg" />
                 <div>
-                  <p className="font-medium">{u.firstName} {u.lastName}</p>
+                  <p className="font-medium">{getUserDisplayName(u)}</p>
                   <p className="text-sm text-muted-foreground">{u.title || "Team member"}</p>
                 </div>
                 <Badge variant="secondary" className={`border-0 capitalize ${roleColor[u.role]}`}>

@@ -20,6 +20,7 @@ import {
 } from "@/lib/supabase/api";
 import { supabase } from "@/integrations/supabase/client";
 import type { DirectMessage, User } from "@/lib/types";
+import { getUserDisplayName, shouldShowUserEmail } from "@/lib/user-display";
 
 export const Route = createFileRoute("/messages")({
   head: () => ({ meta: [{ title: "Messages — Basecamp" }] }),
@@ -147,8 +148,10 @@ function Messages() {
               >
                 <UserAvatar user={u} size="sm" />
                 <div className="min-w-0">
-                  <p className="truncate font-medium">{u.firstName} {u.lastName}</p>
-                  <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+                  <p className="truncate font-medium">{getUserDisplayName(u)}</p>
+                  {shouldShowUserEmail(u) && (
+                    <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+                  )}
                 </div>
               </button>
             ))
@@ -159,8 +162,10 @@ function Messages() {
           {activePeer ? (
             <>
               <div className="border-b px-5 py-3">
-                <p className="font-medium">{activePeer.firstName} {activePeer.lastName}</p>
-                <p className="text-xs text-muted-foreground">{activePeer.email}</p>
+                <p className="font-medium">{getUserDisplayName(activePeer)}</p>
+                {shouldShowUserEmail(activePeer) && (
+                  <p className="text-xs text-muted-foreground">{activePeer.email}</p>
+                )}
               </div>
               <div className="flex-1 space-y-4 overflow-y-auto p-5">
                 {list.map(renderMessage)}

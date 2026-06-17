@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { UserAvatar } from "@/components/user-avatar";
+import { getUserDisplayName, shouldShowUserEmail } from "@/lib/user-display";
 import type { Priority, Project, ProjectStatus, User } from "@/lib/types";
 
 type ProjectInput = {
@@ -167,10 +168,10 @@ export function ProjectFormDialog({
                   />
                   <UserAvatar user={u} size="sm" />
                   <div className="min-w-0 text-left">
-                    <p className="truncate text-sm font-medium">
-                      {u.firstName && u.lastName ? `${u.firstName} ${u.lastName}` : u.name}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+                    <p className="truncate text-sm font-medium">{getUserDisplayName(u)}</p>
+                    {shouldShowUserEmail(u) && (
+                      <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+                    )}
                   </div>
                 </label>
               ))}

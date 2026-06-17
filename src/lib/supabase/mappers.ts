@@ -42,11 +42,27 @@ export function mapProfile(
   },
   role: Role = "member",
 ): User {
-  const firstName = row.first_name || row.full_name?.split(" ")[0] || "";
-  const lastName =
-    row.last_name ||
-    (row.full_name?.includes(" ") ? row.full_name.split(" ").slice(1).join(" ") : "");
-  const name = row.full_name || `${firstName} ${lastName}`.trim() || row.email || "User";
+  const email = row.email?.trim() || "";
+  const rawFull = row.full_name?.trim() || "";
+
+  let firstName = row.first_name?.trim() || "";
+  let lastName = row.last_name?.trim() || "";
+
+  if (!firstName && !lastName && rawFull && !rawFull.includes("@")) {
+    firstName = rawFull.split(" ")[0] || "";
+    lastName = rawFull.includes(" ") ? rawFull.split(" ").slice(1).join(" ") : "";
+  }
+
+  if (firstName.includes("@")) firstName = "";
+  if (lastName.includes("@")) lastName = "";
+
+  const fromParts = `${firstName} ${lastName}`.trim();
+  const name =
+    (rawFull && !rawFull.includes("@") ? rawFull : "") ||
+    fromParts ||
+    (email ? email.split("@")[0] : "") ||
+    "User";
+
   return {
     id: row.id,
     name,
