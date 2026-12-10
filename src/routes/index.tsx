@@ -61,6 +61,7 @@ function Landing() {
           <nav className="hidden items-center gap-8 text-sm font-medium text-muted-foreground md:flex">
             <a href="#features" className="transition-colors hover:text-foreground">Features</a>
             <a href="#pricing" className="transition-colors hover:text-foreground">Pricing</a>
+            <Link to="/shiva" className="transition-colors hover:text-foreground">ॐ Mount Kailash 3D</Link>
           </nav>
           <div className="flex items-center gap-2">
             <ModeToggle />
