@@ -1,0 +1,121 @@
+{
+  "mode": "personal",
+  "creditsRemaining": 500,
+  "storageUsedMb": 12.4,
+  "projects": [
+    {
+      "id": "proj-1796907891022",
+      "workspaceId": "personal-studio",
+      "title": "Journey Through the Majestic Himalayas",
+      "topic": "The Magical Beauty of the Himalayas",
+      "prompt": "Create a breathtaking cinematic educational video about the Himalayan mountains.\n\nStart with a beautiful sunrise emerging behind massive snow-covered Himalayan peaks. Show realistic clouds slowly moving between mountains, golden sunlight illuminating the snowy landscape, beautiful green valleys, flowing rivers, powerful waterfalls and crystal-clear lakes.\n\nCreate smooth cinematic camera movements, aerial drone-style shots, realistic environmental lighting, atmospheric fog, dynamic clouds and detailed natural environments.\n\nExplain how the Himalayas were formed, why they are important, how rivers originate from glaciers, and how this ecosystem supports wildlife and human life.\n\nVisual style should combine realistic 3D environments, cinematic documentary footage, educational motion graphics and beautiful transitions.\n\nUse professional narration, subtle cinematic background music, informative captions and smooth scene transitions.\n\nMake the video visually stunning, educational, immersive and engaging. Avoid static slideshows. Every scene should have meaningful visual movement.",
+      "style": "Educational explainer",
+      "language": "English",
+      "aspectRatio": "16:9",
+      "targetQuality": "1080p",
+      "targetDurationSec": 60,
+      "status": "STORYBOARD_READY",
+      "script": {
+        "title": "Journey Through the Majestic Himalayas",
+        "introduction": "Welcome to this educational explainer on The Magical Beauty of the Himalayas. Create a breathtaking cinematic educational video about the Himalayan mountains.\n\nStart with a beautiful sunrise emerging behind massive sno Let us uncover how this concept shapes our world.",
+        "conclusion": "From everyday applications to long-term breakthroughs, The Magical Beauty of the Himalayas continues to inspire new ways of thinking and building.",
+        "providerUsed": "Development Script Adapter (Configure OPENAI_API_KEY or GEMINI_API_KEY in .env for live LLM)",
+        "isDevAdapter": true,
+        "estimatedDurationSec": 60
+      },
+      "scenes": [
+        {
+          "id": "scene-1796907891022-1",
+          "orderIndex": 0,
+          "title": "Introduction & Core Question",
+          "narration": "Welcome to this educational explainer on The Magical Beauty of the Himalayas. Create a breathtaking cinematic educational video about the Himalayan mountains.\n\nStart with a beautiful sunrise emerging behind massive sno Let us uncover how this concept shapes our world.",
+          "visualPrompt": "Wide cinematic establishing shot introducing The Magical Beauty of the Himalayas, atmospheric lighting, clean typography overlay",
+          "visualStrategy": "MOTION_GRAPHICS",
+          "transition": "fade",
+          "durationSec": 12,
+          "approved": false,
+          "palette": [
+            "#0f172a",
+            "#1e3a8a"
+          ],
+          "voiceProfile": "Acharya (Calm Narrator)",
+          "voiceSpeed": 1
+        },
+        {
+          "id": "scene-1796907891022-2",
+          "orderIndex": 1,
+          "title": "Origins & Fundamental Principles",
+          "narration": "To understand The Magical Beauty of the Himalayas, we start with its foundational building blocks and why researchers and creators study it closely.",
+          "visualPrompt": "Layered diagram and animated visual breakdown of The Magical Beauty of the Himalayas fundamentals with subtle camera push-in",
+          "visualStrategy": "IMAGE_ANIMATION",
+          "transition": "dissolve",
+          "durationSec": 12,
+          "approved": false,
+          "palette": [
+            "#1e1b4b",
+            "#4c1d95"
+          ],
+          "voiceProfile": "Acharya (Calm Narrator)",
+          "voiceSpeed": 1
+        },
+        {
+          "id": "scene-1796907891022-3",
+          "orderIndex": 2,
+          "title": "How It Works in Practice",
+          "narration": "Now let us look at the real-world mechanics. Each stage interacts dynamically, transforming simple inputs into remarkable outcomes.",
+          "visualPrompt": "3D spatial visualization showing interconnected components of The Magical Beauty of the Himalayas in smooth motion",
+          "visualStrategy": "MOTION_GRAPHICS",
+          "transition": "slide",
+          "durationSec": 12,
+          "approved": false,
+          "palette": [
+            "#064e3b",
+            "#0f766e"
+          ],
+          "voiceProfile": "Acharya (Calm Narrator)",
+          "voiceSpeed": 1
+        },
+        {
+          "id": "scene-1796907891022-4",
+          "orderIndex": 3,
+          "title": "Key Breakthroughs & Insights",
+          "narration": "What makes The Magical Beauty of the Himalayas truly transformative is how these principles scale across modern science, culture, and technology.",
+          "visualPrompt": "High-contrast editorial visual with animated timeline markers and golden rim lighting",
+          "visualStrategy": "IMAGE_ANIMATION",
+          "transition": "zoom",
+          "durationSec": 12,
+          "approved": false,
+          "palette": [
+            "#451a03",
+            "#b45309"
+          ],
+          "voiceProfile": "Acharya (Calm Narrator)",
+          "voiceSpeed": 1
+        },
+        {
+          "id": "scene-1796907891022-5",
+          "orderIndex": 4,
+          "title": "Conclusion & Key Takeaway",
+          "narration": "From everyday applications to long-term breakthroughs, The Magical Beauty of the Himalayas continues to inspire new ways of thinking and building.",
+          "visualPrompt": "Dynamic montage with parallax depth layers and clean kinetic callouts",
+          "visualStrategy": "MOTION_GRAPHICS",
+          "transition": "fade",
+          "durationSec": 12,
+          "approved": false,
+          "palette": [
+            "#172554",
+            "#0284c7"
+          ],
+          "voiceProfile": "Acharya (Calm Narrator)",
+          "voiceSpeed": 1
+        }
+      ],
+      "bgMusicVolume": 0.25,
+      "narrationVolume": 1,
+      "subtitlesEnabled": true,
+      "createdAt": "2026-12-10T13:04:51.022Z",
+      "updatedAt": "2026-12-10T13:04:51.033Z"
+    }
+  ],
+  "renderJobs": []
+}

@@ -35,11 +35,9 @@ const mainNav = [
   { title: "Calendar", url: "/calendar", icon: CalendarDays },
   { title: "Team", url: "/team", icon: Users },
   { title: "Messages", url: "/messages", icon: MessageSquare },
-<<<<<<< HEAD
-=======
   { title: "Notifications", url: "/notifications", icon: Bell },
+  { title: "AI Video Studio", url: "/studio", icon: LayoutDashboard },
   { title: "Mount Kailash 3D", url: "/shiva", icon: Sparkles },
->>>>>>> 10a5dc4 (fix)
 ];
 
 const settingsNav = [

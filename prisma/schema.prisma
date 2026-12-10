@@ -1,0 +1,293 @@
+// Prisma Schema for AI Knowledge Video Studio (PostgreSQL)
+// Covers Personal Creator Mode & Multi-Tenant Public SaaS Mode
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WorkspaceMode {
+  PERSONAL
+  SAAS
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum ProjectStatus {
+  DRAFT
+  SCRIPT_READY
+  STORYBOARD_READY
+  RENDERING
+  COMPLETED
+  FAILED
+}
+
+enum AspectRatio {
+  RATIO_16_9
+  RATIO_9_16
+  RATIO_1_1
+}
+
+enum JobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model User {
+  id            String            @id @default(cuid())
+  email         String            @unique
+  name          String?
+  avatarUrl     String?
+  passwordHash  String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  memberships   WorkspaceMember[]
+  projects      Project[]
+  usageLogs     UsageLog[]
+}
+
+model Workspace {
+  id            String            @id @default(cuid())
+  name          String
+  slug          String            @unique
+  mode          WorkspaceMode     @default(PERSONAL)
+  creditBalance Int               @default(100)
+  storageUsedMb Float             @default(0)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  members       WorkspaceMember[]
+  projects      Project[]
+  assets        Asset[]
+  renderJobs    RenderJob[]
+  genJobs       GenerationJob[]
+  subscription  Subscription?
+  transactions  CreditTransaction[]
+  usageLogs     UsageLog[]
+
+  @@index([slug])
+}
+
+model WorkspaceMember {
+  id          String        @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        WorkspaceRole @default(EDITOR)
+  createdAt   DateTime      @default(now())
+
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+}
+
+model Project {
+  id             String        @id @default(cuid())
+  workspaceId    String
+  createdById    String
+  title          String
+  topic          String
+  prompt         String
+  style          String
+  language       String        @default("English")
+  aspectRatio    AspectRatio   @default(RATIO_16_9)
+  targetQuality  String        @default("1080p")
+  targetDuration Int           @default(60)
+  status         ProjectStatus @default(DRAFT)
+  outputVideoUrl String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy      User          @relation(fields: [createdById], references: [id])
+  script         Script?
+  scenes         Scene[]
+  timeline       Timeline?
+  renderJobs     RenderJob[]
+  genJobs        GenerationJob[]
+
+  @@index([workspaceId, updatedAt])
+}
+
+model Script {
+  id           String   @id @default(cuid())
+  projectId    String   @unique
+  title        String
+  introduction String
+  conclusion   String
+  providerUsed String
+  isDevAdapter Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model Scene {
+  id              String     @id @default(cuid())
+  projectId       String
+  orderIndex      Int
+  title           String
+  narration       String
+  visualPrompt    String
+  visualStrategy  String     @default("IMAGE_ANIMATION") // IMAGE_ANIMATION | THREE_JS | MOTION_GRAPHICS | AI_VIDEO
+  transition      String     @default("fade")
+  durationSec     Float      @default(8)
+  thumbnailUrl    String?
+  assetId         String?
+  approved        Boolean    @default(false)
+  subtitleText    String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  project         Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  asset           Asset?     @relation(fields: [assetId], references: [id])
+  voiceover       Voiceover?
+
+  @@index([projectId, orderIndex])
+}
+
+model Asset {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  type        String   // IMAGE | VIDEO | AUDIO | DOCUMENT | MODEL_3D
+  url         String
+  mimeType    String
+  sizeBytes   Int      @default(0)
+  license     String?  @default("Personal / Royalty-Free")
+  createdAt   DateTime @default(now())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  scenes      Scene[]
+
+  @@index([workspaceId, type])
+}
+
+model Voiceover {
+  id           String   @id @default(cuid())
+  sceneId      String   @unique
+  voiceProfile String
+  language     String
+  speed        Float    @default(1.0)
+  audioUrl     String?
+  durationSec  Float    @default(0)
+  providerUsed String
+  createdAt    DateTime @default(now())
+
+  scene        Scene    @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+}
+
+model Timeline {
+  id               String   @id @default(cuid())
+  projectId        String   @unique
+  fps              Int      @default(30)
+  bgMusicVolume    Float    @default(0.25)
+  narrationVolume  Float    @default(1.0)
+  subtitlesEnabled Boolean  @default(true)
+  tracksJson       Json
+  updatedAt        DateTime @updatedAt
+
+  project          Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model RenderJob {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  projectId    String
+  status       JobStatus @default(QUEUED)
+  progress     Int       @default(0)
+  format       String    @default("mp4")
+  resolution   String    @default("1080p")
+  aspectRatio  AspectRatio
+  outputUrl    String?
+  errorMessage String?
+  startedAt    DateTime?
+  completedAt  DateTime?
+  createdAt    DateTime  @default(now())
+
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+}
+
+model GenerationJob {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  projectId    String
+  jobType      String    // SCRIPT | IMAGE | TTS | VIDEO
+  status       JobStatus @default(QUEUED)
+  provider     String
+  errorMessage String?
+  createdAt    DateTime  @default(now())
+  completedAt  DateTime?
+
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+}
+
+model AIProvider {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  category    String   // LLM | TTS | STT | IMAGE | VIDEO
+  isEnabled   Boolean  @default(true)
+  priority    Int      @default(1)
+  updatedAt   DateTime @updatedAt
+}
+
+model Subscription {
+  id                 String   @id @default(cuid())
+  workspaceId        String   @unique
+  plan               String   @default("PERSONAL") // PERSONAL | STARTER | PRO | STUDIO
+  status             String   @default("ACTIVE")
+  monthlyCredits     Int      @default(500)
+  currentPeriodEnd   DateTime?
+  updatedAt          DateTime @updatedAt
+
+  workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model CreditTransaction {
+  id          String   @id @default(cuid())
+  workspaceId String
+  amount      Int
+  reason      String
+  createdAt   DateTime @default(now())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+}
+
+model UsageLog {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      String
+  action      String
+  provider    String
+  tokensOrSec Float    @default(0)
+  creditsUsed Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id])
+
+  @@index([workspaceId, createdAt])
+}

@@ -22,7 +22,12 @@ import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as StudioIndexRouteImport } from './routes/studio/index'
+import { Route as StudioRenderQueueRouteImport } from './routes/studio/render-queue'
+import { Route as StudioCreateRouteImport } from './routes/studio/create'
 import { Route as ProjectsProjectIdRouteImport } from './routes/projects.$projectId'
+import { Route as StudioProjectsIdStoryboardRouteImport } from './routes/studio/projects.$id.storyboard'
+import { Route as StudioProjectsIdEditorRouteImport } from './routes/studio/projects.$id.editor'
 
 const TeamRoute = TeamRouteImport.update({
   id: '/team',
@@ -89,10 +94,36 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StudioIndexRoute = StudioIndexRouteImport.update({
+  id: '/studio/',
+  path: '/studio/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudioRenderQueueRoute = StudioRenderQueueRouteImport.update({
+  id: '/studio/render-queue',
+  path: '/studio/render-queue',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudioCreateRoute = StudioCreateRouteImport.update({
+  id: '/studio/create',
+  path: '/studio/create',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProjectsProjectIdRoute = ProjectsProjectIdRouteImport.update({
   id: '/$projectId',
   path: '/$projectId',
   getParentRoute: () => ProjectsRoute,
+} as any)
+const StudioProjectsIdStoryboardRoute =
+  StudioProjectsIdStoryboardRouteImport.update({
+    id: '/studio/projects/$id/storyboard',
+    path: '/studio/projects/$id/storyboard',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const StudioProjectsIdEditorRoute = StudioProjectsIdEditorRouteImport.update({
+  id: '/studio/projects/$id/editor',
+  path: '/studio/projects/$id/editor',
+  getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -110,6 +141,11 @@ export interface FileRoutesByFullPath {
   '/tasks': typeof TasksRoute
   '/team': typeof TeamRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/studio/create': typeof StudioCreateRoute
+  '/studio/render-queue': typeof StudioRenderQueueRoute
+  '/studio/': typeof StudioIndexRoute
+  '/studio/projects/$id/editor': typeof StudioProjectsIdEditorRoute
+  '/studio/projects/$id/storyboard': typeof StudioProjectsIdStoryboardRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -126,6 +162,11 @@ export interface FileRoutesByTo {
   '/tasks': typeof TasksRoute
   '/team': typeof TeamRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/studio/create': typeof StudioCreateRoute
+  '/studio/render-queue': typeof StudioRenderQueueRoute
+  '/studio': typeof StudioIndexRoute
+  '/studio/projects/$id/editor': typeof StudioProjectsIdEditorRoute
+  '/studio/projects/$id/storyboard': typeof StudioProjectsIdStoryboardRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -143,6 +184,11 @@ export interface FileRoutesById {
   '/tasks': typeof TasksRoute
   '/team': typeof TeamRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/studio/create': typeof StudioCreateRoute
+  '/studio/render-queue': typeof StudioRenderQueueRoute
+  '/studio/': typeof StudioIndexRoute
+  '/studio/projects/$id/editor': typeof StudioProjectsIdEditorRoute
+  '/studio/projects/$id/storyboard': typeof StudioProjectsIdStoryboardRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -161,6 +207,11 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/team'
     | '/projects/$projectId'
+    | '/studio/create'
+    | '/studio/render-queue'
+    | '/studio/'
+    | '/studio/projects/$id/editor'
+    | '/studio/projects/$id/storyboard'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -177,6 +228,11 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/team'
     | '/projects/$projectId'
+    | '/studio/create'
+    | '/studio/render-queue'
+    | '/studio'
+    | '/studio/projects/$id/editor'
+    | '/studio/projects/$id/storyboard'
   id:
     | '__root__'
     | '/'
@@ -193,6 +249,11 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/team'
     | '/projects/$projectId'
+    | '/studio/create'
+    | '/studio/render-queue'
+    | '/studio/'
+    | '/studio/projects/$id/editor'
+    | '/studio/projects/$id/storyboard'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -209,6 +270,11 @@ export interface RootRouteChildren {
   ShivaRoute: typeof ShivaRoute
   TasksRoute: typeof TasksRoute
   TeamRoute: typeof TeamRoute
+  StudioCreateRoute: typeof StudioCreateRoute
+  StudioRenderQueueRoute: typeof StudioRenderQueueRoute
+  StudioIndexRoute: typeof StudioIndexRoute
+  StudioProjectsIdEditorRoute: typeof StudioProjectsIdEditorRoute
+  StudioProjectsIdStoryboardRoute: typeof StudioProjectsIdStoryboardRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -304,12 +370,47 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/studio/': {
+      id: '/studio/'
+      path: '/studio'
+      fullPath: '/studio/'
+      preLoaderRoute: typeof StudioIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/studio/render-queue': {
+      id: '/studio/render-queue'
+      path: '/studio/render-queue'
+      fullPath: '/studio/render-queue'
+      preLoaderRoute: typeof StudioRenderQueueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/studio/create': {
+      id: '/studio/create'
+      path: '/studio/create'
+      fullPath: '/studio/create'
+      preLoaderRoute: typeof StudioCreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/projects/$projectId': {
       id: '/projects/$projectId'
       path: '/$projectId'
       fullPath: '/projects/$projectId'
       preLoaderRoute: typeof ProjectsProjectIdRouteImport
       parentRoute: typeof ProjectsRoute
+    }
+    '/studio/projects/$id/storyboard': {
+      id: '/studio/projects/$id/storyboard'
+      path: '/studio/projects/$id/storyboard'
+      fullPath: '/studio/projects/$id/storyboard'
+      preLoaderRoute: typeof StudioProjectsIdStoryboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/studio/projects/$id/editor': {
+      id: '/studio/projects/$id/editor'
+      path: '/studio/projects/$id/editor'
+      fullPath: '/studio/projects/$id/editor'
+      preLoaderRoute: typeof StudioProjectsIdEditorRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -340,6 +441,11 @@ const rootRouteChildren: RootRouteChildren = {
   ShivaRoute: ShivaRoute,
   TasksRoute: TasksRoute,
   TeamRoute: TeamRoute,
+  StudioCreateRoute: StudioCreateRoute,
+  StudioRenderQueueRoute: StudioRenderQueueRoute,
+  StudioIndexRoute: StudioIndexRoute,
+  StudioProjectsIdEditorRoute: StudioProjectsIdEditorRoute,
+  StudioProjectsIdStoryboardRoute: StudioProjectsIdStoryboardRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
