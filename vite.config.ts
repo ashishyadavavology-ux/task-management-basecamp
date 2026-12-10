@@ -5,7 +5,9 @@ import { loadEnv } from "vite";
 const env = loadEnv(process.env.NODE_ENV ?? "production", process.cwd(), "");
 
 export default defineConfig({
-  nitro: { preset: "netlify" },
+  // Deployment is handled by @netlify/vite-plugin-tanstack-start; a second
+  // Nitro build conflicts with it and fails the Netlify build.
+  nitro: false,
   vite: {
     envDir: process.cwd(),
     plugins: [netlify()],
