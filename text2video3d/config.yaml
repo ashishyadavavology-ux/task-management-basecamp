@@ -1,0 +1,47 @@
+mock_mode: false
+keep_models_loaded: false
+output_dir: outputs
+device: cuda
+triposr_root: third_party/TripoSR
+blender_executable: blender
+repo_url: https://github.com/YOUR_USER/text2video3d.git
+
+sdxl:
+  model_id: stabilityai/stable-diffusion-xl-base-1.0
+  vae_fp16_id: madebyollin/sdxl-vae-fp16-fix
+  steps: 25
+  guidance_scale: 7.0
+  width: 1024
+  height: 1024
+
+rembg:
+  model_name: u2net
+  foreground_ratio: 0.85
+  composite_gray: 0.5
+
+triposr:
+  model_id: stabilityai/TripoSR
+  config_name: config.yaml
+  weight_name: model.ckpt
+  chunk_size: 8192
+  mc_resolution: 256
+  threshold: 25.0
+  auto_orient: true
+  rotate_x_deg: -90
+
+render:
+  resolution: 720p
+  duration_sec: 4
+  fps: 24
+  samples: 32
+  preset: quality
+  background_mode: soft_gradient
+  background_color: "#d0d0d0"
+  shadow: true
+  animation: "Turntable 360°"
+  timeout_sec: 1800
+  camera_fov_deg: 40
+
+blender:
+  version: "4.2.0"
+  linux_archive: https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz

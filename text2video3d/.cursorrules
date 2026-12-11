@@ -1,0 +1,8 @@
+# text2video3d rules
+
+- Python 3.10 or 3.11, type hints, pathlib, logging. No bare print calls in pipeline code.
+- Keep heavy imports (torch, diffusers, bpy, rembg) inside methods so MOCK_MODE runs on CPU.
+- Do not add paid APIs, API keys, or gated Hugging Face repos.
+- Scene data from the UI is JSON consumed by Blender. Never exec or eval user text.
+- Tunables live in config.yaml. New stages unload GPU memory in finally.
+- Future hooks (rigging, motion, alternate mesh backends) stay as comments in the roadmap, not half-built modules.

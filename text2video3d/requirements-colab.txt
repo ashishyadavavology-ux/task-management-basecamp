@@ -1,0 +1,15 @@
+# Colab already provides a CUDA build of PyTorch. Install that yourself on a local NVIDIA machine
+# before this file. onnxruntime (CPU) is used for rembg so it does not fight Torch for the GPU.
+-r requirements.txt
+diffusers>=0.29.0
+transformers>=4.41.0
+accelerate>=0.30.0
+safetensors>=0.4.3
+rembg>=2.0.57
+onnxruntime>=1.17.0
+omegaconf>=2.3.0
+einops>=0.8.0
+huggingface_hub>=0.23.0
+scikit-image>=0.22.0
+xatlas>=0.0.9
+moderngl>=5.10.0
