@@ -145,6 +145,14 @@ async def synthesize_speech(
     if chosen == "windows_sapi":
         if not _has_windows_sapi():
             raise TtsError("Windows SAPI TTS is only available on Windows hosts.", unconfigured=True)
+        has_devanagari = any("\u0900" <= ch <= "\u097f" for ch in text)
+        installed = _list_windows_sapi_voices()
+        if has_devanagari and not any(v["culture"].lower().startswith("hi") for v in installed):
+            raise TtsError(
+                "No Hindi voice is installed in Windows Speech Synthesizer. Place a Hindi Piper .onnx voice in backend/data/piper_models/ or upload a custom voice recording for Hindi scenes.",
+                unconfigured=True,
+            )
+
         # SAPI rate is -10..10 (0 = 1.0x)
         rate = int(max(-10, min(10, round((speed - 1.0) * 8))))
         voice_name = ""
@@ -153,6 +161,7 @@ async def synthesize_speech(
         elif voice and voice != "default" and ":" not in voice:
             voice_name = voice
 
+        import base64
         escaped_text = text.replace("'", "''")
         escaped_path = str(output_path).replace("'", "''")
         voice_stmt = ""
@@ -175,11 +184,12 @@ async def synthesize_speech(
             "$synth.SetOutputToNull(); "
             "$synth.Dispose();"
         )
+        encoded_cmd = base64.b64encode(ps_cmd.encode("utf-16le")).decode("ascii")
         proc = await asyncio.create_subprocess_exec(
             "powershell",
             "-NoProfile",
-            "-Command",
-            ps_cmd,
+            "-EncodedCommand",
+            encoded_cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )

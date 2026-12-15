@@ -162,6 +162,24 @@ export const studioApi = {
       `/api/projects/${projectId}/scenes/${sceneId}/image/generate`,
       jsonInit("POST", opts ?? {}),
     ),
+  generateAllSceneImages: (
+    projectId: string,
+    opts?: { provider?: string; steps?: number; cfg_scale?: number; overwrite?: boolean },
+  ) => {
+    const q = opts?.overwrite ? "?overwrite=true" : "";
+    return request<BackgroundTask[]>(
+      `/api/projects/${projectId}/scenes/generate-images${q}`,
+      jsonInit("POST", {
+        provider: opts?.provider,
+        steps: opts?.steps ?? 20,
+        cfg_scale: opts?.cfg_scale ?? 7.0,
+      }),
+    );
+  },
+  syncSceneDurations: (projectId: string) =>
+    request<ProjectDetail>(`/api/projects/${projectId}/scenes/sync-durations`, {
+      method: "POST",
+    }),
   generateSceneI2V: (
     projectId: string,
     sceneId: string,

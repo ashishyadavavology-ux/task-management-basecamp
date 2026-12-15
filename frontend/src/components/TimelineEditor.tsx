@@ -23,6 +23,7 @@ interface TimelineEditorProps {
   onReorderScenes: (sceneIds: string[]) => Promise<void>;
   onUpdateScene: (sceneId: string, patch: Record<string, unknown>) => Promise<void>;
   onRegenerateScene: (sceneId: string) => Promise<void>;
+  onSyncDurations?: () => Promise<void>;
 }
 
 function formatTimecode(sec: number): string {
@@ -43,6 +44,7 @@ export const TimelineEditor: React.FC<TimelineEditorProps> = ({
   onReorderScenes,
   onUpdateScene,
   onRegenerateScene,
+  onSyncDurations,
 }) => {
   const [dragId, setDragId] = useState<string | null>(null);
   const totalSec = Math.max(
@@ -95,19 +97,31 @@ export const TimelineEditor: React.FC<TimelineEditorProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-3 text-xs">
           <span className="text-zinc-400">
             Target: <strong className="text-zinc-200">{project.target_duration_sec}s</strong>
           </span>
           <span
             className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] ${
-              Math.abs(totalSec - project.target_duration_sec) <= 5
+              Math.abs(totalSec - project.target_duration_sec) <= 0.5
                 ? "bg-emerald-500/15 text-emerald-300"
                 : "bg-amber-500/15 text-amber-300"
             }`}
           >
-            Actual: {totalSec.toFixed(1)}s
+            Timeline: {totalSec.toFixed(1)}s
           </span>
+          {onSyncDurations &&
+            project.scenes.length > 0 &&
+            Math.abs(totalSec - project.target_duration_sec) > 0.3 && (
+              <button
+                type="button"
+                onClick={onSyncDurations}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20"
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>Sync to {project.target_duration_sec}s</span>
+              </button>
+            )}
         </div>
       </div>
 

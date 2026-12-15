@@ -330,10 +330,10 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
               <input
                 type="number"
                 min={2}
-                max={30}
+                max={40}
                 value={desiredScenes}
                 onChange={(e) => setDesiredScenes(e.target.value)}
-                placeholder="Auto from duration"
+                placeholder="Auto (e.g. 12 for 3m)"
                 className="w-full rounded-xl border border-zinc-800 bg-[#0d1016] px-3 py-2 text-xs text-white"
               />
             </div>
@@ -347,7 +347,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
 
           <button
             type="button"
-            disabled={generating || !project.story_text.trim()}
+            disabled={generating || (!project.story_text.trim() && !project.title.trim())}
             onClick={handleGenerate}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-500 disabled:opacity-50"
           >
@@ -360,7 +360,11 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
               <div className="flex items-center justify-between">
                 <div>
                   <span className="text-xs font-semibold text-emerald-400">
-                    Proposed Outline Ready ({project.proposed_outline.scenes.length} scenes)
+                    Proposed Outline Ready ({project.proposed_outline.scenes.length} scenes ·{" "}
+                    {project.proposed_outline.scenes
+                      .reduce((sum, s) => sum + Number(s.estimated_duration_sec || 0), 0)
+                      .toFixed(1)}
+                    s total)
                   </span>
                   <p className="text-[11px] text-zinc-500">
                     Provider: {project.proposed_outline.provider_used}

@@ -34,6 +34,7 @@ from app.schemas.studio import (
 )
 from app.services.duration_service import (
     compute_total_project_duration,
+    distribute_target_duration,
     resolve_format_dimensions,
 )
 from app.services.ffmpeg_service import render_project_to_mp4
@@ -225,10 +226,10 @@ async def generate_outline_proposal(
     db: Session = Depends(get_db),
 ):
     proj = _load_project_or_404(db, project_id)
-    if not proj.story_text.strip():
+    if not proj.story_text.strip() and not proj.title.strip():
         raise HTTPException(
             status_code=400,
-            detail="Please enter your story text before generating a structured outline.",
+            detail="Please enter a story title or story text before generating a structured outline.",
         )
 
     chars_data = [
@@ -312,16 +313,19 @@ def apply_proposed_outline(
             db.delete(existing)
         db.flush()
         start_order = 0
+        raw_weights = [float(s.get("estimated_duration_sec") or 6.0) for s in proposed_scenes]
+        fitted_durations = distribute_target_duration(raw_weights, proj.target_duration_sec)
     else:
         start_order = len(proj.scenes)
+        fitted_durations = [float(s.get("estimated_duration_sec") or 6.0) for s in proposed_scenes]
 
-    for offset, s in enumerate(proposed_scenes):
+    for offset, (s, dur) in enumerate(zip(proposed_scenes, fitted_durations)):
         scene = Scene(
             project_id=proj.id,
             order_index=start_order + offset,
             title=str(s.get("title") or f"Scene {start_order + offset + 1}"),
             narration_text=str(s.get("narration_text") or ""),
-            estimated_duration_sec=float(s.get("estimated_duration_sec") or 6.0),
+            estimated_duration_sec=dur,
             character_ids=list(s.get("character_ids") or []),
             background_description=str(s.get("background_description") or ""),
             image_prompt=str(s.get("image_prompt") or ""),
@@ -334,6 +338,23 @@ def apply_proposed_outline(
         )
         db.add(scene)
 
+    proj.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return serialize_project_detail(_load_project_or_404(db, project_id))
+
+
+@router.post("/{project_id}/scenes/sync-durations", response_model=ProjectDetailOut)
+def sync_scene_durations_to_target(project_id: str, db: Session = Depends(get_db)):
+    proj = _load_project_or_404(db, project_id)
+    if not proj.scenes:
+        raise HTTPException(status_code=400, detail="Project has no scenes to synchronize.")
+    raw_weights = [max(1.0, float(sc.estimated_duration_sec)) for sc in proj.scenes]
+    fitted = distribute_target_duration(raw_weights, proj.target_duration_sec)
+    for sc, dur in zip(proj.scenes, fitted):
+        sc.estimated_duration_sec = dur
+        sc.trim_start_sec = 0.0
+        sc.trim_end_sec = None
+        sc.updated_at = datetime.now(timezone.utc)
     proj.updated_at = datetime.now(timezone.utc)
     db.commit()
     return serialize_project_detail(_load_project_or_404(db, project_id))

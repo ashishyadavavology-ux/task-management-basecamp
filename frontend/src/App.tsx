@@ -47,6 +47,19 @@ export function App() {
 
   const projectTimerRef = useRef<number | null>(null);
   const pendingProjectPatchRef = useRef<Record<string, unknown>>({});
+  const sceneTimersRef = useRef<Record<string, number>>({});
+  const pendingScenePatchesRef = useRef<Record<string, Record<string, unknown>>>({});
+
+  const sumEffectiveDuration = (scenes: ProjectDetail["scenes"]) =>
+    Number(
+      scenes
+        .reduce((acc, s) => {
+          const end = s.trim_end_sec ?? s.estimated_duration_sec;
+          const eff = Math.max(1, end - Math.max(0, s.trim_start_sec || 0));
+          return acc + eff;
+        }, 0)
+        .toFixed(2),
+    );
 
   const refreshDashboard = useCallback(async () => {
     try {
@@ -254,23 +267,64 @@ export function App() {
     });
   };
 
-  const handleUpdateScene = async (sceneId: string, patch: Record<string, unknown>) => {
-    if (!activeProject) return;
-    setSaveState("saving");
-    try {
-      const updatedScene = await studioApi.updateScene(activeProject.id, sceneId, patch);
-      setActiveProject((prev) =>
-        prev
-          ? {
-              ...prev,
-              scenes: prev.scenes.map((s) => (s.id === sceneId ? updatedScene : s)),
-            }
-          : prev,
-      );
-      setSaveState("saved");
-    } catch (err) {
-      setBannerError(err instanceof Error ? err.message : "Failed to save scene.");
+  const handleUpdateScene = (sceneId: string, patch: Record<string, unknown>): Promise<void> => {
+    if (!activeProject) return Promise.resolve();
+    const projectId = activeProject.id;
+
+    // Optimistic update so UI & total duration stay 100% responsive and synchronized
+    setActiveProject((prev) => {
+      if (!prev) return prev;
+      const nextScenes = prev.scenes.map((s) => {
+        if (s.id !== sceneId) return s;
+        const merged = { ...s, ...patch };
+        const end = merged.trim_end_sec ?? merged.estimated_duration_sec;
+        merged.effective_duration_sec = Math.max(
+          1,
+          Number((end - Math.max(0, merged.trim_start_sec || 0)).toFixed(2)),
+        );
+        return merged;
+      });
+      return {
+        ...prev,
+        scenes: nextScenes,
+        total_scene_duration_sec: sumEffectiveDuration(nextScenes),
+      };
+    });
+
+    pendingScenePatchesRef.current[sceneId] = {
+      ...(pendingScenePatchesRef.current[sceneId] || {}),
+      ...patch,
+    };
+    setSaveState("dirty");
+
+    if (sceneTimersRef.current[sceneId]) {
+      window.clearTimeout(sceneTimersRef.current[sceneId]);
     }
+
+    return new Promise((resolve) => {
+      sceneTimersRef.current[sceneId] = window.setTimeout(async () => {
+        const toSend = { ...(pendingScenePatchesRef.current[sceneId] || {}) };
+        delete pendingScenePatchesRef.current[sceneId];
+        setSaveState("saving");
+        try {
+          const updatedScene = await studioApi.updateScene(projectId, sceneId, toSend);
+          setActiveProject((prev) => {
+            if (!prev) return prev;
+            const nextScenes = prev.scenes.map((s) => (s.id === sceneId ? updatedScene : s));
+            return {
+              ...prev,
+              scenes: nextScenes,
+              total_scene_duration_sec: sumEffectiveDuration(nextScenes),
+            };
+          });
+          setSaveState("saved");
+        } catch (err) {
+          setSaveState("dirty");
+          setBannerError(err instanceof Error ? err.message : "Failed to save scene.");
+        }
+        resolve();
+      }, 450);
+    });
   };
 
   const storyProviders = useMemo(
@@ -512,14 +566,15 @@ export function App() {
               }}
               onRegenerateScene={async (sceneId) => {
                 const updated = await studioApi.regenerateScene(activeProject.id, sceneId);
-                setActiveProject((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        scenes: prev.scenes.map((s) => (s.id === sceneId ? updated : s)),
-                      }
-                    : prev,
-                );
+                setActiveProject((prev) => {
+                  if (!prev) return prev;
+                  const nextScenes = prev.scenes.map((s) => (s.id === sceneId ? updated : s));
+                  return {
+                    ...prev,
+                    scenes: nextScenes,
+                    total_scene_duration_sec: sumEffectiveDuration(nextScenes),
+                  };
+                });
               }}
               onUploadSceneImage={async (sceneId, file) => {
                 const updated = await studioApi.uploadSceneImage(activeProject.id, sceneId, file);
@@ -539,6 +594,19 @@ export function App() {
                 });
                 setTasks((prev) => [task, ...prev]);
               }}
+              onGenerateAllImages={async (provider) => {
+                const created = await studioApi.generateAllSceneImages(activeProject.id, {
+                  provider,
+                });
+                if (created.length > 0) {
+                  setTasks((prev) => [...created, ...prev]);
+                }
+              }}
+              onSyncDurations={async () => {
+                const updated = await studioApi.syncSceneDurations(activeProject.id);
+                setActiveProject(updated);
+                await refreshDashboard();
+              }}
               onGenerateSceneI2V={async (sceneId, provider) => {
                 const task = await studioApi.generateSceneI2V(activeProject.id, sceneId, {
                   provider,
@@ -551,14 +619,15 @@ export function App() {
               }}
               onGenerateTts={async (sceneId, opts) => {
                 const updated = await studioApi.generateSceneTts(activeProject.id, sceneId, opts);
-                setActiveProject((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        scenes: prev.scenes.map((s) => (s.id === sceneId ? updated : s)),
-                      }
-                    : prev,
-                );
+                setActiveProject((prev) => {
+                  if (!prev) return prev;
+                  const nextScenes = prev.scenes.map((s) => (s.id === sceneId ? updated : s));
+                  return {
+                    ...prev,
+                    scenes: nextScenes,
+                    total_scene_duration_sec: sumEffectiveDuration(nextScenes),
+                  };
+                });
               }}
               onUploadNarration={async (sceneId, file) => {
                 const updated = await studioApi.uploadSceneNarration(activeProject.id, sceneId, file);

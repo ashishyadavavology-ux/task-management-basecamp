@@ -146,8 +146,17 @@ async def generate_scene_image(
             progress_cb=progress_cb,
         )
 
+    if chosen == "openai":
+        return await _generate_via_openai(
+            prompt=prompt,
+            width=width,
+            height=height,
+            output_path=output_path,
+            progress_cb=progress_cb,
+        )
+
     raise ImageGenerationError(
-        f"Image provider '{chosen}' is not configured or supported. Upload a manual scene image or configure ComfyUI / SD WebUI.",
+        f"Image provider '{chosen}' is not configured or supported. Upload a manual scene image or configure ComfyUI / SD WebUI / OPENAI_API_KEY.",
         unconfigured=True,
     )
 
@@ -325,6 +334,48 @@ async def _generate_via_sd_webui(
         return output_path
 
 
+async def _generate_via_openai(
+    *,
+    prompt: str,
+    width: int,
+    height: int,
+    output_path: Path,
+    progress_cb: Callable[[int, str], None] | None,
+) -> Path:
+    if not settings.openai_api_key:
+        raise ImageGenerationError(
+            "OPENAI_API_KEY is not configured in backend/.env. Start ComfyUI locally, set OPENAI_API_KEY, or upload a scene image manually.",
+            unconfigured=True,
+        )
+    size = "1024x1792" if height > width else "1792x1024" if width > height else "1024x1024"
+    async with httpx.AsyncClient(timeout=max(60.0, settings.provider_timeout_sec)) as client:
+        if progress_cb:
+            progress_cb(30, f"Generating image via OpenAI ({size})")
+        resp = await client.post(
+            "https://api.openai.com/v1/images/generations",
+            headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+            json={
+                "model": "dall-e-3",
+                "prompt": prompt[:3800],
+                "n": 1,
+                "size": size,
+                "response_format": "b64_json",
+            },
+        )
+        resp.raise_for_status()
+        data = resp.json().get("data") or []
+        if not data or not data[0].get("b64_json"):
+            raise ImageGenerationError("OpenAI Images API did not return image bytes.")
+        img_bytes = base64.b64decode(data[0]["b64_json"])
+        with Image.open(io.BytesIO(img_bytes)) as im:
+            im.verify()
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(img_bytes)
+        if progress_cb:
+            progress_cb(100, "OpenAI image saved and verified.")
+        return output_path
+
+
 async def check_image_providers() -> list[ProviderCapability]:
     comfy_ok = False
     comfy_detail = f"Not running at {settings.comfyui_base_url}"
@@ -368,5 +419,15 @@ async def check_image_providers() -> list[ProviderCapability]:
             available=sd_ok,
             detail=sd_detail,
             requires_env=["SD_WEBUI_URL"],
+        ),
+        ProviderCapability(
+            id="openai",
+            name="OpenAI Image Generation",
+            category="image",
+            kind="external_api",
+            configured=bool(settings.openai_api_key),
+            available=bool(settings.openai_api_key),
+            detail="Configured via OPENAI_API_KEY" if settings.openai_api_key else "Set OPENAI_API_KEY in backend/.env to enable",
+            requires_env=["OPENAI_API_KEY"],
         ),
     ]

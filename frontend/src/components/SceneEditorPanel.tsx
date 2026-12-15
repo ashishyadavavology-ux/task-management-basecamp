@@ -42,6 +42,8 @@ interface SceneEditorPanelProps {
   onRegenerateScene: (sceneId: string) => Promise<void>;
   onUploadSceneImage: (sceneId: string, file: File) => Promise<void>;
   onGenerateSceneImage: (sceneId: string, provider?: string) => Promise<void>;
+  onGenerateAllImages: (provider?: string) => Promise<void>;
+  onSyncDurations: () => Promise<void>;
   onGenerateSceneI2V: (sceneId: string, provider?: string) => Promise<void>;
   onCancelTask: (taskId: string) => Promise<void>;
   onGenerateTts: (sceneId: string, opts?: { provider?: string; voice?: string; speed?: number }) => Promise<void>;
@@ -94,6 +96,8 @@ export const SceneEditorPanel: React.FC<SceneEditorPanelProps> = ({
   onRegenerateScene,
   onUploadSceneImage,
   onGenerateSceneImage,
+  onGenerateAllImages,
+  onSyncDurations,
   onGenerateSceneI2V,
   onCancelTask,
   onGenerateTts,
@@ -111,6 +115,34 @@ export const SceneEditorPanel: React.FC<SceneEditorPanelProps> = ({
 
   const selectedScene: Scene | null =
     project.scenes.find((s) => s.id === selectedSceneId) || project.scenes[0] || null;
+
+  const totalSceneSec = project.scenes.reduce(
+    (sum, s) => sum + Number(s.effective_duration_sec || 0),
+    0,
+  );
+  const remainingBudget = Number((project.target_duration_sec - totalSceneSec).toFixed(1));
+  const imageProviders = (providerStatus?.providers || []).filter((p) => p.category === "image");
+  const anyImageProviderOnline = imageProviders.some((p) => p.available);
+  const missingImagesCount = project.scenes.filter((s) => !s.image_url).length;
+
+  const getImageStatusBadge = (sc: Scene) => {
+    if (sc.image_url && sc.image_status === "ready") {
+      return { label: "Completed", cls: "bg-emerald-500/15 text-emerald-300" };
+    }
+    if (sc.image_status === "queued") {
+      return { label: "Pending", cls: "bg-amber-500/15 text-amber-300" };
+    }
+    if (sc.image_status === "generating") {
+      return { label: "Generating", cls: "bg-violet-500/20 text-violet-300" };
+    }
+    if (sc.image_status === "unconfigured") {
+      return { label: "No Provider", cls: "bg-amber-500/15 text-amber-300" };
+    }
+    if (sc.image_status === "failed") {
+      return { label: "Failed", cls: "bg-rose-500/15 text-rose-300" };
+    }
+    return { label: "Pending", cls: "bg-zinc-800 text-zinc-400" };
+  };
 
   const activeImageTask = selectedScene
     ? tasks.find(
@@ -170,6 +202,81 @@ export const SceneEditorPanel: React.FC<SceneEditorPanelProps> = ({
 
   return (
     <div className="space-y-4">
+      {/* Duration Budget & Batch Image Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-[#12151c] px-4 py-3 text-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-zinc-400">
+            Project Target: <strong className="font-mono text-white">{project.target_duration_sec}s</strong>
+          </span>
+          <span className="text-zinc-400">
+            Scenes Total:{" "}
+            <strong className="font-mono text-white">{totalSceneSec.toFixed(1)}s</strong>
+          </span>
+          <span
+            className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] ${
+              Math.abs(remainingBudget) <= 0.5
+                ? "bg-emerald-500/15 text-emerald-300"
+                : remainingBudget > 0
+                ? "bg-violet-500/15 text-violet-300"
+                : "bg-rose-500/15 text-rose-300"
+            }`}
+          >
+            {Math.abs(remainingBudget) <= 0.5
+              ? "Budget Synced"
+              : remainingBudget > 0
+              ? `Remaining: +${remainingBudget}s`
+              : `Over Budget: ${remainingBudget}s`}
+          </span>
+          {project.scenes.length > 0 && Math.abs(remainingBudget) > 0.3 && (
+            <button
+              type="button"
+              onClick={onSyncDurations}
+              className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20"
+            >
+              <RefreshCw className="h-3 w-3" />
+              <span>Sync Durations to {project.target_duration_sec}s</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={imageProvider}
+            onChange={(e) => setImageProvider(e.target.value)}
+            className="rounded-lg border border-zinc-800 bg-[#0d1016] px-2.5 py-1.5 text-[11px] text-zinc-200"
+          >
+            <option value="comfyui">ComfyUI (Local)</option>
+            <option value="sd_webui">SD WebUI (Local)</option>
+            <option value="openai">OpenAI (API)</option>
+          </select>
+          <button
+            type="button"
+            disabled={missingImagesCount === 0}
+            onClick={() => onGenerateAllImages(imageProvider)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-violet-500 disabled:opacity-40"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>
+              {missingImagesCount > 0
+                ? `Generate Missing Images (${missingImagesCount})`
+                : "All Scene Images Ready"}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {!anyImageProviderOnline && missingImagesCount > 0 && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" />
+          <div>
+            <strong>No AI Image Provider is currently online.</strong> To generate scene images automatically, start{" "}
+            <code className="rounded bg-black/40 px-1">ComfyUI</code> on <code className="rounded bg-black/40 px-1">127.0.0.1:8188</code>, start{" "}
+            <code className="rounded bg-black/40 px-1">Automatic1111 SD WebUI --api</code> on <code className="rounded bg-black/40 px-1">127.0.0.1:7860</code>, or add{" "}
+            <code className="rounded bg-black/40 px-1">OPENAI_API_KEY</code> to <code className="rounded bg-black/40 px-1">backend/.env</code> — or upload custom scene images directly in <strong>Visuals & Motion</strong>.
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Left: Scene Stack */}
         <div className="rounded-2xl border border-zinc-800 bg-[#12151c] p-3 lg:col-span-3 flex flex-col max-h-[540px]">
@@ -230,15 +337,14 @@ export const SceneEditorPanel: React.FC<SceneEditorPanelProps> = ({
                           {sc.narration_text || "No narration"}
                         </p>
                         <div className="mt-1.5 flex items-center gap-1.5 text-[10px]">
-                          <span
-                            className={`rounded px-1.5 py-0.5 ${
-                              sc.image_url
-                                ? "bg-emerald-500/15 text-emerald-300"
-                                : "bg-zinc-800 text-zinc-500"
-                            }`}
-                          >
-                            {sc.image_url ? "Img" : "No Img"}
-                          </span>
+                          {(() => {
+                            const badge = getImageStatusBadge(sc);
+                            return (
+                              <span className={`rounded px-1.5 py-0.5 ${badge.cls}`}>
+                                {badge.label}
+                              </span>
+                            );
+                          })()}
                           <span
                             className={`rounded px-1.5 py-0.5 ${
                               sc.narration_audio_url
@@ -269,6 +375,8 @@ export const SceneEditorPanel: React.FC<SceneEditorPanelProps> = ({
             isPlaying={isPlaying}
             progressInScene={progressInScene}
             subtitlesEnabled={project.subtitles_enabled}
+            onTogglePlay={onTogglePlay}
+            onStop={onStop}
           />
         </div>
 
@@ -337,12 +445,12 @@ export const SceneEditorPanel: React.FC<SceneEditorPanelProps> = ({
                         <input
                           type="number"
                           min={1}
-                          max={300}
+                          max={3600}
                           step={0.5}
                           value={selectedScene.estimated_duration_sec}
                           onChange={(e) =>
                             onUpdateScene(selectedScene.id, {
-                              estimated_duration_sec: Math.max(1, Number(e.target.value) || 4),
+                              estimated_duration_sec: Math.max(1, Math.min(3600, Number(e.target.value) || 4)),
                             })
                           }
                           className="w-full rounded-lg border border-zinc-800 bg-[#0d1016] px-2.5 py-1.5 font-mono text-white"
@@ -456,13 +564,19 @@ export const SceneEditorPanel: React.FC<SceneEditorPanelProps> = ({
                           <ImageIcon className="h-3.5 w-3.5 text-violet-400" />
                           Scene Visual Asset
                         </span>
-                        <span className="text-[10px] uppercase text-zinc-400">
-                          {selectedScene.image_source === "uploaded"
-                            ? "User Uploaded"
-                            : selectedScene.image_source === "generated"
-                            ? "AI Generated"
-                            : "None"}
-                        </span>
+                        {(() => {
+                          const badge = getImageStatusBadge(selectedScene);
+                          return (
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${badge.cls}`}>
+                              {badge.label}
+                              {selectedScene.image_url
+                                ? selectedScene.image_source === "uploaded"
+                                  ? " · Uploaded"
+                                  : " · Generated"
+                                : ""}
+                            </span>
+                          );
+                        })()}
                       </div>
 
                       <div className="flex flex-wrap gap-2">
@@ -488,6 +602,7 @@ export const SceneEditorPanel: React.FC<SceneEditorPanelProps> = ({
                         >
                           <option value="comfyui">ComfyUI (Local)</option>
                           <option value="sd_webui">SD WebUI (Local)</option>
+                          <option value="openai">OpenAI (API)</option>
                         </select>
 
                         <button
@@ -832,6 +947,7 @@ export const SceneEditorPanel: React.FC<SceneEditorPanelProps> = ({
         onReorderScenes={onReorderScenes}
         onUpdateScene={onUpdateScene}
         onRegenerateScene={onRegenerateScene}
+        onSyncDurations={onSyncDurations}
       />
     </div>
   );

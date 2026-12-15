@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { Film, Sparkles, AlertTriangle } from "lucide-react";
+import { AlertTriangle, Film, Pause, Play, Sparkles, Square } from "lucide-react";
 import type { Scene } from "../types/studio";
 
 interface ThreeCinematicPreviewProps {
@@ -9,6 +9,8 @@ interface ThreeCinematicPreviewProps {
   isPlaying: boolean;
   progressInScene: number; // 0..1
   subtitlesEnabled: boolean;
+  onTogglePlay?: () => void;
+  onStop?: () => void;
 }
 
 function parseRatio(ar: string): number {
@@ -40,6 +42,8 @@ export const ThreeCinematicPreview: React.FC<ThreeCinematicPreviewProps> = ({
   isPlaying,
   progressInScene,
   subtitlesEnabled,
+  onTogglePlay,
+  onStop,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const progressRef = useRef(progressInScene);
@@ -67,29 +71,47 @@ export const ThreeCinematicPreview: React.FC<ThreeCinematicPreviewProps> = ({
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 50);
     camera.position.set(0, 0, 4.2);
 
-    const resize = () => {
-      const w = Math.max(180, container.clientWidth);
-      const h = Math.max(180, container.clientHeight);
-      renderer.setSize(w, h);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-    };
-    resize();
-    const ro = new ResizeObserver(resize);
-    ro.observe(container);
-
-    // Background image plane + optional foreground parallax plane
-    const bgGeo = new THREE.PlaneGeometry(5.6, 5.6);
+    // Background image plane + optional foreground parallax plane (unit 1x1 plane scaled dynamically)
+    const bgGeo = new THREE.PlaneGeometry(1, 1);
     const bgMat = new THREE.MeshBasicMaterial({ color: 0x1a1e2a, transparent: true, opacity: 1 });
     const bgMesh = new THREE.Mesh(bgGeo, bgMat);
     bgMesh.position.z = -0.35;
     threeScene.add(bgMesh);
 
-    const fgGeo = new THREE.PlaneGeometry(5.6, 5.6);
+    const fgGeo = new THREE.PlaneGeometry(1, 1);
     const fgMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false });
     const fgMesh = new THREE.Mesh(fgGeo, fgMat);
-    fgMesh.position.z = 0.25;
+    fgMesh.position.z = 0.22;
     threeScene.add(fgMesh);
+
+    let currentImgAspect = 1;
+    const fitPlanesToStage = () => {
+      const stageAspect = camera.aspect || 1;
+      // Visible frustum height at z=-0.35 (distance 4.55) for fov=42 deg
+      const visibleH = 2 * 4.55 * Math.tan(THREE.MathUtils.degToRad(42 / 2));
+      const visibleW = visibleH * stageAspect;
+      // Cover stage with slight 15% overscan margin so pan/zoom never shows black edges
+      let planeW = visibleW * 1.16;
+      let planeH = planeW / Math.max(0.1, currentImgAspect);
+      if (planeH < visibleH * 1.16) {
+        planeH = visibleH * 1.16;
+        planeW = planeH * currentImgAspect;
+      }
+      bgMesh.scale.set(planeW, planeH, 1);
+      fgMesh.scale.set(planeW * 0.88, planeH * 0.88, 1);
+    };
+
+    const resize = () => {
+      const w = Math.max(160, container.clientWidth);
+      const h = Math.max(160, container.clientHeight);
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      fitPlanesToStage();
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(container);
 
     // Subtle volumetric light rays plane
     const rayTex = createSoftCircleTexture("rgba(255,220,150,0.38)", "rgba(255,220,150,0)");
@@ -168,7 +190,6 @@ export const ThreeCinematicPreview: React.FC<ThreeCinematicPreviewProps> = ({
     rainLines.visible = false;
     threeScene.add(rainLines);
 
-    // Load textures whenever scene image changes
     const loader = new THREE.TextureLoader();
     let loadedUrl: string | null = null;
     let loadedFgUrl: string | null = null;
@@ -183,17 +204,15 @@ export const ThreeCinematicPreview: React.FC<ThreeCinematicPreviewProps> = ({
         if (imgUrl) {
           loader.load(imgUrl, (tex) => {
             tex.colorSpace = THREE.SRGBColorSpace;
-            const imgAspect = (tex.image?.width || 1) / Math.max(1, tex.image?.height || 1);
-            const stageAspect = camera.aspect || 1;
-            const scaleW = imgAspect >= stageAspect ? 3.8 * (imgAspect / stageAspect) : 3.8;
-            const scaleH = scaleW / imgAspect;
-            bgMesh.scale.set(scaleW / 5.6, scaleH / 5.6, 1);
-            fgMesh.scale.set(scaleW / 5.6, scaleH / 5.6, 1);
+            currentImgAspect = (tex.image?.width || 1) / Math.max(1, tex.image?.height || 1);
+            fitPlanesToStage();
             bgMat.map = tex;
             bgMat.color.setHex(0xffffff);
             bgMat.needsUpdate = true;
           });
         } else {
+          currentImgAspect = camera.aspect || 1;
+          fitPlanesToStage();
           bgMat.map = null;
           bgMat.color.setHex(0x181c28);
           bgMat.needsUpdate = true;
@@ -231,42 +250,38 @@ export const ThreeCinematicPreview: React.FC<ThreeCinematicPreviewProps> = ({
       const camMove = sc?.camera_movement || "zoom_in";
       const effects = sc?.lighting_vfx?.effects || [];
 
-      // Camera movement & 2.5D parallax
       let targetZ = 4.2;
       let targetX = 0;
       let targetY = 0;
       if (camMove === "zoom_in") {
-        targetZ = 4.35 - t * 0.65;
+        targetZ = 4.32 - t * 0.62;
       } else if (camMove === "zoom_out") {
-        targetZ = 3.7 + t * 0.65;
+        targetZ = 3.7 + t * 0.62;
       } else if (camMove === "pan_left") {
-        targetX = 0.35 - t * 0.7;
-        targetZ = 3.85;
+        targetX = 0.28 - t * 0.56;
+        targetZ = 3.92;
       } else if (camMove === "pan_right") {
-        targetX = -0.35 + t * 0.7;
-        targetZ = 3.85;
+        targetX = -0.28 + t * 0.56;
+        targetZ = 3.92;
       } else if (camMove === "parallax_drift") {
-        targetX = Math.sin(t * Math.PI * 2) * 0.22;
-        targetY = Math.cos(t * Math.PI * 2) * 0.1;
-        targetZ = 3.9 - t * 0.25;
+        targetX = Math.sin(t * Math.PI * 2) * 0.18;
+        targetY = Math.cos(t * Math.PI * 2) * 0.08;
+        targetZ = 3.95 - t * 0.22;
       }
 
       camera.position.set(targetX, targetY, targetZ);
       camera.lookAt(targetX * 0.35, targetY * 0.35, 0);
-      // Subtle parallax separation between background & foreground layer
       fgMesh.position.x = -targetX * 0.18;
       fgMesh.position.y = -targetY * 0.12;
 
-      // Transition fade envelope
       const trans = sc?.transition || "crossfade";
       let fadeAlpha = 1.0;
-      if (trans === "fade_black" || trans === "crossfade") {
+      if (playingRef.current && (trans === "fade_black" || trans === "crossfade")) {
         if (t < 0.08) fadeAlpha = t / 0.08;
         else if (t > 0.92) fadeAlpha = (1 - t) / 0.08;
       }
       bgMat.opacity = Math.max(0.15, Math.min(1.0, fadeAlpha));
 
-      // VFX layers
       const hasFog = effects.includes("fog") || effects.includes("clouds");
       mistGroup.visible = hasFog;
       if (hasFog) {
@@ -288,7 +303,7 @@ export const ThreeCinematicPreview: React.FC<ThreeCinematicPreviewProps> = ({
         const posAttr = pGeo.getAttribute("position") as THREE.BufferAttribute;
         for (let i = 0; i < particleCount; i++) {
           let py = posAttr.getY(i) + dt * (hasFire ? 0.55 : 0.16);
-          let px = posAttr.getX(i) + Math.sin(elapsed + i) * dt * 0.08;
+          const px = posAttr.getX(i) + Math.sin(elapsed + i) * dt * 0.08;
           if (py > 2.3) py = -2.3;
           posAttr.setXY(i, px, py);
         }
@@ -322,30 +337,30 @@ export const ThreeCinematicPreview: React.FC<ThreeCinematicPreviewProps> = ({
       ro.disconnect();
       renderer.dispose();
     };
-  }, [isAiClipReady]);
+  }, [isAiClipReady, aspectRatio]);
 
   const ratio = parseRatio(scene?.aspect_ratio || aspectRatio);
   const isPortrait = ratio < 1;
 
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-800 bg-[#0d1016] p-4">
-      <div className="mb-2.5 flex w-full items-center justify-between text-xs">
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-800 bg-[#0d1016] p-4 space-y-3">
+      <div className="flex w-full flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2">
           {isAiClipReady ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-medium text-emerald-300">
               <Film className="h-3.5 w-3.5" />
-              AI Image-to-Video Clip Active
+              AI Image-to-Video Clip
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/15 px-2.5 py-0.5 font-medium text-violet-300">
               <Sparkles className="h-3.5 w-3.5" />
-              Three.js Cinematic 2.5D Engine
+              Three.js Camera & VFX Preview
             </span>
           )}
           {scene?.animation_mode === "ai_i2v" && !scene.video_clip_url && (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-300">
               <AlertTriangle className="h-3 w-3" />
-              AI video not generated yet (showing camera preview)
+              AI clip not generated (camera preview only)
             </span>
           )}
         </div>
@@ -359,8 +374,8 @@ export const ThreeCinematicPreview: React.FC<ThreeCinematicPreviewProps> = ({
         className="relative overflow-hidden rounded-xl border border-zinc-800 bg-black shadow-2xl"
         style={{
           aspectRatio: `${ratio}`,
-          width: isPortrait ? "min(100%, 300px)" : "min(100%, 640px)",
-          maxHeight: "420px",
+          width: isPortrait ? "min(100%, 280px)" : "min(100%, 600px)",
+          maxHeight: "390px",
         }}
       >
         {isAiClipReady && scene?.video_clip_url ? (
@@ -379,7 +394,7 @@ export const ThreeCinematicPreview: React.FC<ThreeCinematicPreviewProps> = ({
               {scene ? scene.title : "No scene selected"}
             </p>
             <p className="mt-1 text-[11px] text-zinc-500">
-              Upload a scene image or generate one via ComfyUI / SD WebUI to preview 3D camera & VFX motion.
+              Upload a scene image or generate via ComfyUI / SD WebUI / OpenAI in Visuals & Motion.
             </p>
           </div>
         )}
@@ -392,6 +407,35 @@ export const ThreeCinematicPreview: React.FC<ThreeCinematicPreviewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Preview Transport Controls */}
+      {onTogglePlay && (
+        <div className="flex w-full items-center justify-between gap-2 border-t border-zinc-800/80 pt-2.5 text-xs">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onTogglePlay}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-500"
+            >
+              {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              <span>{isPlaying ? "Pause" : "Play Preview"}</span>
+            </button>
+            {onStop && (
+              <button
+                type="button"
+                onClick={onStop}
+                className="rounded-lg border border-zinc-700 bg-zinc-900 p-1.5 text-zinc-300 hover:text-white"
+                title="Stop preview"
+              >
+                <Square className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <span className="truncate text-[11px] text-zinc-400">
+            {scene ? `${scene.order_index + 1}. ${scene.title} (${scene.effective_duration_sec}s)` : "No scene"}
+          </span>
+        </div>
+      )}
     </div>
   );
 };

@@ -221,22 +221,15 @@ async def upload_scene_image(
     return serialize_scene(sc)
 
 
-@router.post("/{scene_id}/image/generate", response_model=BackgroundTaskOut, status_code=202)
-async def start_scene_image_generation(
-    project_id: str,
-    scene_id: str,
+def _queue_scene_image_task(
+    db: Session,
+    proj: Project,
+    sc: Scene,
     payload: ImageGenRequest,
-    db: Session = Depends(get_db),
-):
-    proj = db.get(Project, project_id)
-    if not proj:
-        raise HTTPException(status_code=404, detail="Project not found.")
-    sc = _get_scene_or_404(db, project_id, scene_id)
-
-    # Check if an image generation job is already running for this scene
+) -> BackgroundTask:
     dup = db.scalars(
         select(BackgroundTask).where(
-            BackgroundTask.scene_id == scene_id,
+            BackgroundTask.scene_id == sc.id,
             BackgroundTask.task_type == "image_gen",
             BackgroundTask.status.in_(["queued", "running"]),
         )
@@ -255,11 +248,14 @@ async def start_scene_image_generation(
             .options(selectinload(Character.images))
         ).all()
         for c in char_rows:
-            if c.appearance_notes:
-                consistency_notes.append(f"{c.name}: {c.appearance_notes}")
-            primary = next((im for im in c.images if im.is_primary), c.images[0] if c.images else None)
-            if primary:
-                ref_images.append(Path(primary.file_path))
+            trait = c.appearance_notes or c.description or c.role
+            if trait:
+                consistency_notes.append(f"{c.name} (same face, hairstyle, clothing, proportions: {trait})")
+            ordered_imgs = sorted(c.images, key=lambda im: (not im.is_primary, im.created_at))
+            for im in ordered_imgs[:2]:
+                p = Path(im.file_path)
+                if p.exists():
+                    ref_images.append(p)
 
     ar = sc.aspect_ratio or proj.aspect_ratio
     default_w, default_h = (576, 1024) if ar == "9:16" else (1024, 576) if ar == "16:9" else (768, 768)
@@ -272,8 +268,8 @@ async def start_scene_image_generation(
 
     provider_name = payload.provider or settings.image_provider
     task = BackgroundTask(
-        project_id=project_id,
-        scene_id=scene_id,
+        project_id=proj.id,
+        scene_id=sc.id,
         task_type="image_gen",
         provider=provider_name,
         status="queued",
@@ -285,6 +281,9 @@ async def start_scene_image_generation(
     db.add(task)
     db.commit()
     db.refresh(task)
+
+    scene_id = sc.id
+    project_id = proj.id
 
     async def _run_img(tid: str) -> None:
         dest_dir = settings.scenes_dir / project_id / scene_id
@@ -313,7 +312,7 @@ async def start_scene_image_generation(
             saved = await generate_scene_image(
                 provider=provider_name,
                 prompt=prompt_text,
-                negative_prompt="blurry, deformed hands, extra limbs, inconsistent face, watermark, low quality",
+                negative_prompt="blurry, deformed hands, extra limbs, inconsistent face, changed outfit, watermark, low quality",
                 width=width,
                 height=height,
                 output_path=out_path,
@@ -323,6 +322,9 @@ async def start_scene_image_generation(
                 cfg_scale=payload.cfg_scale,
                 progress_cb=_prog,
             )
+            if not saved.exists() or saved.stat().st_size == 0:
+                raise ImageGenerationError("Image provider finished without saving a valid image file.")
+
             fg_layer = create_parallax_foreground_layer(saved, dest_dir / f"fg_{uuid.uuid4().hex[:8]}.png")
             with SessionLocal() as fdb:
                 ft = fdb.get(BackgroundTask, tid)
@@ -354,10 +356,66 @@ async def start_scene_image_generation(
                     et.completed_at = datetime.now(timezone.utc)
                     append_task_log(edb, et, et.progress, f"FAILED: {exc}")
                     edb.commit()
+        except Exception as exc:
+            with SessionLocal() as edb:
+                et = edb.get(BackgroundTask, tid)
+                es = edb.get(Scene, scene_id)
+                if et and es:
+                    es.image_status = "failed"
+                    es.image_error = str(exc)
+                    et.status = "failed"
+                    et.error_message = str(exc)
+                    et.completed_at = datetime.now(timezone.utc)
+                    append_task_log(edb, et, et.progress, f"FAILED: {exc}")
+                    edb.commit()
         finally:
             safe_delete_file(ref_sheet)
 
     launch_background_task(task.id, _run_img)
+    return task
+
+
+@router.post("/generate-images", response_model=list[BackgroundTaskOut], status_code=202)
+async def batch_generate_scene_images(
+    project_id: str,
+    payload: ImageGenRequest,
+    overwrite: bool = False,
+    db: Session = Depends(get_db),
+):
+    proj = db.get(Project, project_id)
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    scenes = db.scalars(
+        select(Scene).where(Scene.project_id == project_id).order_by(Scene.order_index)
+    ).all()
+    if not scenes:
+        raise HTTPException(status_code=400, detail="Project has no scenes.")
+
+    queued_tasks: list[BackgroundTask] = []
+    for sc in scenes:
+        if sc.image_path and Path(sc.image_path).exists() and not overwrite:
+            continue
+        try:
+            t = _queue_scene_image_task(db, proj, sc, payload)
+            queued_tasks.append(t)
+        except HTTPException:
+            # Skip scenes that already have an active job
+            continue
+    return [serialize_task(t) for t in queued_tasks]
+
+
+@router.post("/{scene_id}/image/generate", response_model=BackgroundTaskOut, status_code=202)
+async def start_scene_image_generation(
+    project_id: str,
+    scene_id: str,
+    payload: ImageGenRequest,
+    db: Session = Depends(get_db),
+):
+    proj = db.get(Project, project_id)
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    sc = _get_scene_or_404(db, project_id, scene_id)
+    task = _queue_scene_image_task(db, proj, sc, payload)
     return serialize_task(task)
 
 

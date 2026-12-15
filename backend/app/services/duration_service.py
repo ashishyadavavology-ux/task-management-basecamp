@@ -66,28 +66,61 @@ def estimate_narration_duration_sec(
     return round(max(min_sec, min(max_sec, padded)), 1)
 
 
+def determine_target_scene_count(
+    target_duration_sec: int,
+    desired_scene_count: int | None = None,
+) -> int:
+    """Return realistic scene count (e.g., 10-15 scenes for a 180s 3-minute story)."""
+    if desired_scene_count is not None:
+        return max(2, min(40, int(desired_scene_count)))
+    if target_duration_sec <= 45:
+        return max(4, round(target_duration_sec / 8))
+    if target_duration_sec < 120:
+        return max(6, min(10, round(target_duration_sec / 9)))
+    if target_duration_sec <= 240:
+        # 180s -> 12 scenes (~15s each)
+        return max(10, min(15, round(target_duration_sec / 15)))
+    return max(12, min(30, round(target_duration_sec / 18)))
+
+
 def distribute_target_duration(
     raw_weights: list[float],
     target_total_sec: int,
-    min_scene_sec: float = 3.0,
+    min_scene_sec: float = 4.0,
 ) -> list[float]:
-    """Scale scene durations proportionally so total matches target_total_sec cleanly."""
+    """Scale scene durations proportionally so total matches target_total_sec exactly."""
     n = len(raw_weights)
     if n == 0:
         return []
+    safe_min = min(min_scene_sec, max(1.0, target_total_sec / n))
     safe_weights = [max(1.0, float(w)) for w in raw_weights]
     weight_sum = sum(safe_weights)
-    if target_total_sec <= n * min_scene_sec:
-        even = round(max(1.0, target_total_sec / n), 1)
-        return [even for _ in range(n)]
 
-    scaled = [max(min_scene_sec, round((w / weight_sum) * target_total_sec, 1)) for w in safe_weights]
-    diff = round(target_total_sec - sum(scaled), 1)
-    if abs(diff) >= 0.1:
-        # Adjust longest scene to absorb rounding delta
-        idx = max(range(n), key=lambda i: scaled[i])
-        scaled[idx] = round(max(min_scene_sec, scaled[idx] + diff), 1)
-    return scaled
+    if target_total_sec <= n * safe_min:
+        base = round(target_total_sec / n, 1)
+        result = [base for _ in range(n)]
+    else:
+        remaining_pool = target_total_sec - n * safe_min
+        result = [
+            round(safe_min + (w / weight_sum) * remaining_pool, 1)
+            for w in safe_weights
+        ]
+
+    # Distribute rounding delta across scenes so sum == target_total_sec cleanly
+    diff = round(float(target_total_sec) - sum(result), 1)
+    if abs(diff) >= 0.05:
+        # Adjust the longest scene if subtracting keeps it >= 1.0s
+        idx = max(range(n), key=lambda i: result[i])
+        if result[idx] + diff >= 1.0:
+            result[idx] = round(result[idx] + diff, 1)
+        else:
+            step = 0.1 if diff > 0 else -0.1
+            ticks = int(round(abs(diff) / 0.1))
+            for k in range(ticks):
+                j = k % n
+                if result[j] + step >= 1.0:
+                    result[j] = round(result[j] + step, 1)
+    return result
 
 
 def compute_effective_scene_duration(

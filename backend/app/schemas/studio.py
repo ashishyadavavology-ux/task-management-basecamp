@@ -103,7 +103,7 @@ class CharacterOut(BaseModel):
 class SceneCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
     narration_text: str = ""
-    estimated_duration_sec: float = Field(default=8.0, ge=1.0, le=300.0)
+    estimated_duration_sec: float = Field(default=8.0, ge=1.0, le=3600.0)
     character_ids: list[str] = Field(default_factory=list)
     background_description: str = ""
     image_prompt: str = ""
@@ -119,7 +119,7 @@ class SceneCreate(BaseModel):
 class SceneUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     narration_text: str | None = None
-    estimated_duration_sec: float | None = Field(default=None, ge=1.0, le=300.0)
+    estimated_duration_sec: float | None = Field(default=None, ge=1.0, le=3600.0)
     trim_start_sec: float | None = Field(default=None, ge=0.0)
     trim_end_sec: float | None = Field(default=None, ge=0.5)
     character_ids: list[str] | None = None
@@ -275,7 +275,7 @@ class BackgroundTaskOut(BaseModel):
 
 class StoryOutlineRequest(BaseModel):
     provider: str | None = None
-    scene_count: int | None = Field(default=None, ge=2, le=30)
+    scene_count: int | None = Field(default=None, ge=2, le=40)
 
 
 class ApplyOutlineRequest(BaseModel):
