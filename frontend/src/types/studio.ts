@@ -211,9 +211,66 @@ export interface ProviderCapability {
   requires_env: string[];
 }
 
+export interface VoiceOption {
+  id: string;
+  label: string;
+  provider: string;
+  language?: string;
+  gender?: string;
+  supports_pitch?: boolean;
+}
+
 export interface ProviderStatusResponse {
   ffmpeg: { available: boolean; path: string | null };
   providers: ProviderCapability[];
-  voices: { id: string; label: string; provider: string }[];
+  voices: VoiceOption[];
   music_presets: { id: string; label: string }[];
+}
+
+export interface DialogueSegment {
+  id: string;
+  character_id: string | null;
+  character_name: string;
+  image_url: string | null;
+  text: string;
+  language: string;
+  gender: "female" | "male";
+  provider: string;
+  voice: string;
+  speed: number;
+  pitch_hz: number;
+  volume: number;
+  audio_url: string | null;
+  audio_source: string;
+  duration_sec: number | null;
+}
+
+export interface TalkingClip {
+  id: string;
+  project_id: string | null;
+  scene_id: string | null;
+  character_id: string | null;
+  title: string;
+  source_image_url: string | null;
+  source_image_origin: string;
+  dialogue_segments: DialogueSegment[];
+  combined_audio_url: string | null;
+  audio_duration_sec: number | null;
+  lipsync_provider: string;
+  expression_style: string;
+  head_motion: boolean;
+  aspect_ratio: string;
+  resolution_width: number;
+  resolution_height: number;
+  fps: number;
+  bgm_volume: number;
+  include_scene_bgm: boolean;
+  output_video_url: string | null;
+  status: string;
+  progress: number;
+  logs: string[];
+  error_message: string | null;
+  cancel_requested: boolean;
+  created_at: string;
+  updated_at: string;
 }

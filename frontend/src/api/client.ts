@@ -5,6 +5,7 @@ import type {
   ProjectSummary,
   ProviderStatusResponse,
   Scene,
+  TalkingClip,
 } from "../types/studio";
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -192,11 +193,60 @@ export const studioApi = {
   generateSceneTts: (
     projectId: string,
     sceneId: string,
-    opts?: { provider?: string; voice?: string; speed?: number },
+    opts?: {
+      provider?: string;
+      language?: string;
+      gender?: "female" | "male";
+      voice?: string;
+      speed?: number;
+      pitch_hz?: number;
+      volume?: number;
+    },
   ) =>
     request<Scene>(
       `/api/projects/${projectId}/scenes/${sceneId}/audio/tts`,
       jsonInit("POST", opts ?? {}),
+    ),
+  generateAllNarration: (
+    projectId: string,
+    opts?: {
+      provider?: string;
+      language?: string;
+      gender?: "female" | "male";
+      voice?: string;
+      speed?: number;
+      pitch_hz?: number;
+      volume?: number;
+      overwrite?: boolean;
+    },
+  ) => {
+    const q = opts?.overwrite ? "?overwrite=true" : "";
+    return request<Scene[]>(
+      `/api/projects/${projectId}/scenes/generate-narration${q}`,
+      jsonInit("POST", {
+        provider: opts?.provider,
+        language: opts?.language,
+        gender: opts?.gender,
+        voice: opts?.voice,
+        speed: opts?.speed,
+        pitch_hz: opts?.pitch_hz ?? 0,
+        volume: opts?.volume ?? 1.0,
+      }),
+    );
+  },
+  previewTtsVoice: (payload: {
+    text: string;
+    provider?: string;
+    language: string;
+    gender: "female" | "male";
+    voice?: string;
+    speed: number;
+    pitch_hz: number;
+    volume: number;
+  }) =>
+    request<{ audio_url: string; provider_used: string; duration_sec: number | null }>(
+      "/api/providers/tts/preview",
+      jsonInit("POST", payload),
     ),
   uploadSceneNarration: (projectId: string, sceneId: string, file: File) => {
     const fd = new FormData();
@@ -256,4 +306,73 @@ export const studioApi = {
       narration_volume?: number;
     },
   ) => request<BackgroundTask>(`/api/projects/${projectId}/export`, jsonInit("POST", payload)),
+
+  // AI Talking Character Studio
+  listTalkingClips: (projectId?: string) =>
+    request<TalkingClip[]>(
+      projectId ? `/api/talking-studio?project_id=${encodeURIComponent(projectId)}` : "/api/talking-studio",
+    ),
+  createTalkingClip: (payload: {
+    project_id?: string | null;
+    scene_id?: string | null;
+    character_id?: string | null;
+    title?: string;
+    aspect_ratio?: "9:16" | "16:9" | "1:1";
+    fps?: number;
+    lipsync_provider?: string;
+  }) => request<TalkingClip>("/api/talking-studio", jsonInit("POST", payload)),
+  getTalkingClip: (clipId: string) => request<TalkingClip>(`/api/talking-studio/${clipId}`),
+  updateTalkingClip: (clipId: string, patch: Record<string, unknown>) =>
+    request<TalkingClip>(`/api/talking-studio/${clipId}`, jsonInit("PATCH", patch)),
+  deleteTalkingClip: (clipId: string) =>
+    request<{ deleted: boolean }>(`/api/talking-studio/${clipId}`, { method: "DELETE" }),
+  uploadTalkingPortrait: (clipId: string, file: File, segmentId?: string) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const q = segmentId ? `?segment_id=${encodeURIComponent(segmentId)}` : "";
+    return request<TalkingClip>(`/api/talking-studio/${clipId}/image/upload${q}`, {
+      method: "POST",
+      body: fd,
+    });
+  },
+  useCharacterPortrait: (clipId: string, characterId: string, segmentId?: string) => {
+    const q = segmentId ? `?segment_id=${encodeURIComponent(segmentId)}` : "";
+    return request<TalkingClip>(
+      `/api/talking-studio/${clipId}/image/from-character/${characterId}${q}`,
+      { method: "POST" },
+    );
+  },
+  generateSegmentSpeech: (
+    clipId: string,
+    segmentId: string,
+    opts?: {
+      provider?: string;
+      language?: string;
+      gender?: "female" | "male";
+      voice?: string;
+      speed?: number;
+      pitch_hz?: number;
+      volume?: number;
+    },
+  ) =>
+    request<TalkingClip>(
+      `/api/talking-studio/${clipId}/segments/${segmentId}/audio/tts`,
+      jsonInit("POST", opts ?? {}),
+    ),
+  uploadSegmentAudio: (clipId: string, segmentId: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return request<TalkingClip>(
+      `/api/talking-studio/${clipId}/segments/${segmentId}/audio/upload`,
+      { method: "POST", body: fd },
+    );
+  },
+  generateAllTalkingAudio: (clipId: string) =>
+    request<TalkingClip>(`/api/talking-studio/${clipId}/audio/generate`, { method: "POST" }),
+  generateTalkingVideo: (clipId: string, payload?: Record<string, unknown>) =>
+    request<TalkingClip>(`/api/talking-studio/${clipId}/generate-video`, jsonInit("POST", payload ?? {})),
+  cancelTalkingVideo: (clipId: string) =>
+    request<TalkingClip>(`/api/talking-studio/${clipId}/cancel`, { method: "POST" }),
+  attachTalkingToScene: (clipId: string, sceneId: string) =>
+    request<Scene>(`/api/talking-studio/${clipId}/attach-to-scene/${sceneId}`, { method: "POST" }),
 };

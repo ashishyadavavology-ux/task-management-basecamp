@@ -305,8 +305,23 @@ class I2VGenRequest(BaseModel):
 
 class TtsGenRequest(BaseModel):
     provider: str | None = None
+    language: str | None = None
+    gender: Literal["female", "male"] | None = None
     voice: str | None = None
     speed: float | None = Field(default=None, ge=0.6, le=1.6)
+    pitch_hz: int = Field(default=0, ge=-30, le=30)
+    volume: float = Field(default=1.0, ge=0.3, le=1.5)
+
+
+class TtsPreviewRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=600)
+    provider: str | None = None
+    language: str = "Hindi"
+    gender: Literal["female", "male"] = "female"
+    voice: str | None = None
+    speed: float = Field(default=1.0, ge=0.6, le=1.6)
+    pitch_hz: int = Field(default=0, ge=-30, le=30)
+    volume: float = Field(default=1.0, ge=0.3, le=1.5)
 
 
 class ExportRequest(BaseModel):
@@ -318,3 +333,113 @@ class ExportRequest(BaseModel):
     subtitles_enabled: bool | None = None
     bgm_volume: float | None = Field(default=None, ge=0.0, le=1.5)
     narration_volume: float | None = Field(default=None, ge=0.0, le=1.5)
+
+
+class DialogueSegmentIn(BaseModel):
+    id: str | None = None
+    character_id: str | None = None
+    character_name: str = ""
+    image_path: str | None = None
+    text: str = ""
+    language: str = "Hindi"
+    gender: Literal["female", "male"] = "female"
+    provider: str = "auto"
+    voice: str = "edge:hi-IN-SwaraNeural"
+    speed: float = Field(default=1.0, ge=0.6, le=1.6)
+    pitch_hz: int = Field(default=0, ge=-30, le=30)
+    volume: float = Field(default=1.0, ge=0.3, le=1.5)
+    audio_path: str | None = None
+    audio_source: str = "none"
+    duration_sec: float | None = None
+
+
+class DialogueSegmentOut(BaseModel):
+    id: str
+    character_id: str | None = None
+    character_name: str = ""
+    image_url: str | None = None
+    text: str = ""
+    language: str = "Hindi"
+    gender: str = "female"
+    provider: str = "auto"
+    voice: str = "edge:hi-IN-SwaraNeural"
+    speed: float = 1.0
+    pitch_hz: int = 0
+    volume: float = 1.0
+    audio_url: str | None = None
+    audio_source: str = "none"
+    duration_sec: float | None = None
+
+
+class TalkingClipCreate(BaseModel):
+    project_id: str | None = None
+    scene_id: str | None = None
+    character_id: str | None = None
+    title: str = Field(default="Talking Character Clip", min_length=1, max_length=255)
+    aspect_ratio: Literal["9:16", "16:9", "1:1"] = "9:16"
+    resolution_width: int | None = Field(default=None, ge=256, le=3840)
+    resolution_height: int | None = Field(default=None, ge=256, le=3840)
+    fps: int = 30
+    lipsync_provider: str = "musetalk"
+    expression_style: str = "natural"
+    head_motion: bool = True
+    dialogue_segments: list[DialogueSegmentIn] = Field(default_factory=list)
+
+
+class TalkingClipUpdate(BaseModel):
+    project_id: str | None = None
+    scene_id: str | None = None
+    character_id: str | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    aspect_ratio: Literal["9:16", "16:9", "1:1"] | None = None
+    resolution_width: int | None = Field(default=None, ge=256, le=3840)
+    resolution_height: int | None = Field(default=None, ge=256, le=3840)
+    fps: int | None = None
+    lipsync_provider: str | None = None
+    expression_style: str | None = None
+    head_motion: bool | None = None
+    bgm_volume: float | None = Field(default=None, ge=0.0, le=1.5)
+    include_scene_bgm: bool | None = None
+    dialogue_segments: list[DialogueSegmentIn] | None = None
+
+
+class TalkingClipOut(BaseModel):
+    id: str
+    project_id: str | None
+    scene_id: str | None
+    character_id: str | None
+    title: str
+    source_image_url: str | None
+    source_image_origin: str
+    dialogue_segments: list[DialogueSegmentOut]
+    combined_audio_url: str | None
+    audio_duration_sec: float | None
+    lipsync_provider: str
+    expression_style: str
+    head_motion: bool
+    aspect_ratio: str
+    resolution_width: int
+    resolution_height: int
+    fps: int
+    bgm_volume: float
+    include_scene_bgm: bool
+    output_video_url: str | None
+    status: str
+    progress: int
+    logs: list[str]
+    error_message: str | None
+    cancel_requested: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class TalkingGenerateVideoRequest(BaseModel):
+    lipsync_provider: str | None = None
+    expression_style: str | None = None
+    head_motion: bool | None = None
+    aspect_ratio: Literal["9:16", "16:9", "1:1"] | None = None
+    resolution_width: int | None = Field(default=None, ge=256, le=3840)
+    resolution_height: int | None = Field(default=None, ge=256, le=3840)
+    fps: int | None = None
+    include_scene_bgm: bool | None = None
+    bgm_volume: float | None = Field(default=None, ge=0.0, le=1.5)

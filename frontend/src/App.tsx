@@ -5,6 +5,7 @@ import {
   Download,
   Film,
   LayoutDashboard,
+  MessageSquareText,
   Users,
   AlertCircle,
   X,
@@ -15,6 +16,7 @@ import { ExportAndProvidersPanel } from "./components/ExportAndProvidersPanel";
 import { ProjectDashboard } from "./components/ProjectDashboard";
 import { SceneEditorPanel } from "./components/SceneEditorPanel";
 import { StoryInputPanel } from "./components/StoryInputPanel";
+import { TalkingCharacterStudioPanel } from "./components/TalkingCharacterStudioPanel";
 import type {
   BackgroundTask,
   CharacterProfile,
@@ -24,7 +26,7 @@ import type {
   ProviderStatusResponse,
 } from "./types/studio";
 
-type StudioView = "dashboard" | "story" | "characters" | "scenes" | "export";
+type StudioView = "dashboard" | "story" | "characters" | "scenes" | "export" | "talking";
 
 export function App() {
   const [view, setView] = useState<StudioView>("dashboard");
@@ -375,6 +377,7 @@ export function App() {
                 { id: "characters", label: "2. Character Library", icon: Users, requiresProject: true },
                 { id: "scenes", label: "3. Scenes & Timeline", icon: Film, requiresProject: true },
                 { id: "export", label: "4. Export & Providers", icon: Download, requiresProject: false },
+                { id: "talking", label: "5. Talking Character Studio", icon: MessageSquareText, requiresProject: false },
               ] as const
             ).map((item) => {
               const disabled = item.requiresProject && !activeProject;
@@ -628,6 +631,20 @@ export function App() {
                     total_scene_duration_sec: sumEffectiveDuration(nextScenes),
                   };
                 });
+                await refreshDashboard();
+              }}
+              onGenerateAllNarration={async (opts) => {
+                const updatedScenes = await studioApi.generateAllNarration(activeProject.id, opts);
+                setActiveProject((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        scenes: updatedScenes,
+                        total_scene_duration_sec: sumEffectiveDuration(updatedScenes),
+                      }
+                    : prev,
+                );
+                await refreshDashboard();
               }}
               onUploadNarration={async (sceneId, file) => {
                 const updated = await studioApi.uploadSceneNarration(activeProject.id, sceneId, file);
@@ -694,6 +711,18 @@ export function App() {
               onRefreshProviders={refreshProviders}
             />
           </div>
+        )}
+
+        {view === "talking" && (
+          <TalkingCharacterStudioPanel
+            activeProject={activeProject}
+            allCharacters={allCharacters}
+            providerStatus={providerStatus}
+            onSceneAttached={async (projectId) => {
+              await loadProject(projectId);
+              await refreshDashboard();
+            }}
+          />
         )}
       </main>
     </div>

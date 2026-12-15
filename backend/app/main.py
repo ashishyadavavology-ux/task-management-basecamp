@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import characters, media, projects, providers, scenes
+from app.api.routes import characters, media, projects, providers, scenes, talking_studio
 from app.core.config import settings
 from app.core.logging_config import logger
 from app.db.session import init_db
@@ -43,4 +43,5 @@ app.include_router(projects.router, prefix="/api")
 app.include_router(characters.router, prefix="/api")
 app.include_router(scenes.router, prefix="/api")
 app.include_router(providers.router, prefix="/api")
+app.include_router(talking_studio.router, prefix="/api")
 app.include_router(media.router, prefix="/api")

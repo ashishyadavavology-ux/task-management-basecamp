@@ -51,13 +51,24 @@ class Settings(BaseSettings):
     i2v_api_key: str = ""
 
     # Text-to-Speech Providers
-    tts_provider: str = "auto"  # auto | piper | windows_sapi | espeak | elevenlabs | openai
+    tts_provider: str = "auto"  # auto | edge_tts | piper | windows_sapi | espeak | elevenlabs
     piper_bin: str = "piper"
     piper_model_dir: str = str((DEFAULT_DATA_DIR / "piper_models").as_posix())
+    piper_hindi_model_path: str = ""
     elevenlabs_api_key: str = ""
 
     # Background Music Provider
     music_provider: str = "local_synth"  # local_synth | library
+
+    # AI Lip-Sync / Talking Character Providers
+    lipsync_provider: str = "musetalk"  # musetalk | wav2lip | comfyui_lipsync | custom_http | none
+    musetalk_api_url: str = ""
+    musetalk_repo_dir: str = ""
+    wav2lip_api_url: str = ""
+    wav2lip_repo_dir: str = ""
+    wav2lip_checkpoint: str = ""
+    lipsync_api_url: str = ""
+    lipsync_api_key: str = ""
 
     # Provider resilience
     provider_timeout_sec: float = 45.0
@@ -88,6 +99,10 @@ class Settings(BaseSettings):
         return self.storage_dir / "exports"
 
     @property
+    def talking_studio_dir(self) -> Path:
+        return self.storage_dir / "talking_studio"
+
+    @property
     def temp_dir(self) -> Path:
         return self.data_dir / "tmp"
 
@@ -99,6 +114,7 @@ class Settings(BaseSettings):
             self.scenes_dir,
             self.audio_dir,
             self.exports_dir,
+            self.talking_studio_dir,
             self.temp_dir,
         ):
             d.mkdir(parents=True, exist_ok=True)

@@ -191,6 +191,9 @@ def render_project_to_mp4(
                 raise FFmpegRenderError("Render cancelled by user.")
 
             dur = max(1.0, float(sc.get("effective_duration_sec") or sc.get("estimated_duration_sec") or 6.0))
+            narr_dur = sc.get("narration_duration_sec")
+            if narr_dur is not None and float(narr_dur) > dur:
+                dur = round(float(narr_dur) + 0.3, 2)
             seg_path = work_dir / f"scene_{idx:03d}.mp4"
             effects = list((sc.get("lighting_vfx") or {}).get("effects") or [])
             camera = str(sc.get("camera_movement") or "zoom_in")
@@ -398,3 +401,166 @@ def render_project_to_mp4(
             shutil.rmtree(work_dir, ignore_errors=True)
         except Exception as exc:
             logger.warning(f"Temp cleanup warning for {work_dir}: {exc}")
+
+
+def concat_audio_files(audio_paths: list[Path], output_path: Path) -> Path:
+    """Merge multiple dialogue audio files (MP3/WAV) into one normalized MP3 cleanly via FFmpeg."""
+    valid = [p for p in audio_paths if p.exists()]
+    if not valid:
+        raise FFmpegRenderError("No valid audio files provided for merging.")
+    ffmpeg = find_ffmpeg_binary()
+    if not ffmpeg:
+        raise FFmpegRenderError("FFmpeg is required to merge dialogue audio tracks.")
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    if len(valid) == 1 and valid[0].suffix.lower() == ".mp3":
+        shutil.copyfile(valid[0], output_path)
+        return output_path
+
+    cmd = [ffmpeg, "-y"]
+    for p in valid:
+        cmd.extend(["-i", str(p)])
+    inputs_lbl = "".join(f"[{i}:a]aresample=44100,aformat=channel_layouts=stereo[a{i}];" for i in range(len(valid)))
+    concat_lbl = "".join(f"[a{i}]" for i in range(len(valid)))
+    fc = f"{inputs_lbl}{concat_lbl}concat=n={len(valid)}:v=0:a=1[aout]"
+    cmd.extend(["-filter_complex", fc, "-map", "[aout]", "-c:a", "libmp3lame", "-b:a", "192k", str(output_path)])
+
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if proc.returncode != 0 or not output_path.exists():
+        raise FFmpegRenderError(f"FFmpeg audio merge failed: {proc.stderr[-500:]}")
+    return output_path
+
+
+def master_talking_clips_to_mp4(
+    *,
+    segment_videos: list[Path],
+    output_mp4_path: Path,
+    width: int,
+    height: int,
+    fps: int,
+    bgm_path: Path | None = None,
+    bgm_volume: float = 0.18,
+    log_cb: Callable[[int, str], None] | None = None,
+) -> Path:
+    """
+    Normalize, concatenate (for multi-segment dialogue), mix optional ducked BGM,
+    and export talking character video clips into a final H.264 MP4.
+    """
+    ffmpeg = find_ffmpeg_binary()
+    if not ffmpeg:
+        raise FFmpegRenderError("FFmpeg executable was not found on PATH.")
+    valid = [p for p in segment_videos if p.exists()]
+    if not valid:
+        raise FFmpegRenderError("No generated talking video clips found to export.")
+
+    work_dir = settings.temp_dir / f"talking_master_{uuid.uuid4().hex[:8]}"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        normalized: list[Path] = []
+        for idx, vid in enumerate(valid):
+            norm_path = work_dir / f"seg_{idx:03d}.mp4"
+            vf = (
+                f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+                f"crop={width}:{height},fps={fps},format=yuv420p"
+            )
+            cmd = [
+                ffmpeg,
+                "-y",
+                "-i",
+                str(vid),
+                "-vf",
+                vf,
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-crf",
+                "19",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-ar",
+                "44100",
+                "-ac",
+                "2",
+                str(norm_path),
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+            if proc.returncode != 0 or not norm_path.exists():
+                raise FFmpegRenderError(f"FFmpeg segment normalization failed: {proc.stderr[-500:]}")
+            normalized.append(norm_path)
+
+        merged_path = work_dir / "merged_talking.mp4"
+        if len(normalized) == 1:
+            shutil.copyfile(normalized[0], merged_path)
+        else:
+            list_txt = work_dir / "concat.txt"
+            list_txt.write_text(
+                "\n".join(f"file '{p.resolve().as_posix()}'" for p in normalized),
+                encoding="utf-8",
+            )
+            cproc = subprocess.run(
+                [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(list_txt), "-c", "copy", str(merged_path)],
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+            if cproc.returncode != 0 or not merged_path.exists():
+                raise FFmpegRenderError(f"FFmpeg segment concat failed: {cproc.stderr[-500:]}")
+
+        output_mp4_path.parent.mkdir(parents=True, exist_ok=True)
+        has_bgm = bgm_path is not None and bgm_path.exists() and bgm_volume > 0.0
+        if not has_bgm:
+            shutil.copyfile(merged_path, output_mp4_path)
+        else:
+            ducked_vol = max(0.02, min(0.85, bgm_volume * 0.75))
+            fc = (
+                f"[1:a]aresample=44100,aformat=channel_layouts=stereo,volume={ducked_vol:.2f}[bgm];"
+                f"[bgm][0:a]sidechaincompress=threshold=0.03:ratio=4:attack=40:release=350[ducked];"
+                f"[0:a][ducked]amix=inputs=2:duration=first:normalize=0[aout]"
+            )
+            fin_proc = subprocess.run(
+                [
+                    ffmpeg,
+                    "-y",
+                    "-i",
+                    str(merged_path),
+                    "-stream_loop",
+                    "-1",
+                    "-i",
+                    str(bgm_path),
+                    "-filter_complex",
+                    fc,
+                    "-map",
+                    "0:v",
+                    "-map",
+                    "[aout]",
+                    "-c:v",
+                    "copy",
+                    "-c:a",
+                    "aac",
+                    "-b:a",
+                    "192k",
+                    "-movflags",
+                    "+faststart",
+                    "-shortest",
+                    str(output_mp4_path),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+            if fin_proc.returncode != 0 or not output_mp4_path.exists():
+                raise FFmpegRenderError(f"FFmpeg BGM mix failed: {fin_proc.stderr[-500:]}")
+
+        if log_cb:
+            log_cb(100, f"Talking character MP4 ready: {output_mp4_path.name}")
+        return output_mp4_path
+    finally:
+        try:
+            shutil.rmtree(work_dir, ignore_errors=True)
+        except Exception:
+            pass

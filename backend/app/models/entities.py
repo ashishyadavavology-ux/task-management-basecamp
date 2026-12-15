@@ -220,3 +220,49 @@ class BackgroundTask(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     project: Mapped[Project] = relationship("Project", back_populates="tasks")
+
+
+class TalkingClip(Base):
+    __tablename__ = "talking_clips"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True
+    )
+    scene_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("scenes.id", ondelete="SET NULL"), nullable=True
+    )
+    character_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("characters.id", ondelete="SET NULL"), nullable=True
+    )
+
+    title: Mapped[str] = mapped_column(String(255), default="Talking Character Clip", nullable=False)
+    source_image_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    source_image_origin: Mapped[str] = mapped_column(String(32), default="none", nullable=False)
+    dialogue_segments: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+
+    combined_audio_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    audio_duration_sec: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    lipsync_provider: Mapped[str] = mapped_column(String(64), default="musetalk", nullable=False)
+    expression_style: Mapped[str] = mapped_column(String(32), default="natural", nullable=False)
+    head_motion: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    aspect_ratio: Mapped[str] = mapped_column(String(16), default="9:16", nullable=False)
+    resolution_width: Mapped[int] = mapped_column(Integer, default=1080, nullable=False)
+    resolution_height: Mapped[int] = mapped_column(Integer, default=1920, nullable=False)
+    fps: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+    bgm_volume: Mapped[float] = mapped_column(Float, default=0.18, nullable=False)
+    include_scene_bgm: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    output_video_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
+    progress: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    logs: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )

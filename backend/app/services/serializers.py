@@ -2,14 +2,23 @@ from __future__ import annotations
 
 from pathlib import Path
 from app.core.config import settings
-from app.models.entities import BackgroundTask, Character, CharacterImage, Project, Scene
+from app.models.entities import (
+    BackgroundTask,
+    Character,
+    CharacterImage,
+    Project,
+    Scene,
+    TalkingClip,
+)
 from app.schemas.studio import (
     BackgroundTaskOut,
     CharacterImageOut,
     CharacterOut,
+    DialogueSegmentOut,
     ProjectDetailOut,
     ProjectSummaryOut,
     SceneOut,
+    TalkingClipOut,
 )
 from app.services.duration_service import (
     compute_effective_scene_duration,
@@ -183,4 +192,57 @@ def serialize_task(task: BackgroundTask) -> BackgroundTaskOut:
         created_at=task.created_at,
         updated_at=task.updated_at,
         completed_at=task.completed_at,
+    )
+
+
+def serialize_talking_clip(clip: TalkingClip) -> TalkingClipOut:
+    segs: list[DialogueSegmentOut] = []
+    for raw in list(clip.dialogue_segments or []):
+        segs.append(
+            DialogueSegmentOut(
+                id=str(raw.get("id") or ""),
+                character_id=raw.get("character_id"),
+                character_name=str(raw.get("character_name") or ""),
+                image_url=to_media_url(raw.get("image_path")),
+                text=str(raw.get("text") or ""),
+                language=str(raw.get("language") or "Hindi"),
+                gender=str(raw.get("gender") or "female"),
+                provider=str(raw.get("provider") or "auto"),
+                voice=str(raw.get("voice") or "edge:hi-IN-SwaraNeural"),
+                speed=float(raw.get("speed") or 1.0),
+                pitch_hz=int(raw.get("pitch_hz") or 0),
+                volume=float(raw.get("volume") or 1.0),
+                audio_url=to_media_url(raw.get("audio_path")),
+                audio_source=str(raw.get("audio_source") or "none"),
+                duration_sec=raw.get("duration_sec"),
+            )
+        )
+    return TalkingClipOut(
+        id=clip.id,
+        project_id=clip.project_id,
+        scene_id=clip.scene_id,
+        character_id=clip.character_id,
+        title=clip.title,
+        source_image_url=to_media_url(clip.source_image_path),
+        source_image_origin=clip.source_image_origin,
+        dialogue_segments=segs,
+        combined_audio_url=to_media_url(clip.combined_audio_path),
+        audio_duration_sec=clip.audio_duration_sec,
+        lipsync_provider=clip.lipsync_provider,
+        expression_style=clip.expression_style,
+        head_motion=clip.head_motion,
+        aspect_ratio=clip.aspect_ratio,
+        resolution_width=clip.resolution_width,
+        resolution_height=clip.resolution_height,
+        fps=clip.fps,
+        bgm_volume=clip.bgm_volume,
+        include_scene_bgm=clip.include_scene_bgm,
+        output_video_url=to_media_url(clip.output_video_path),
+        status=clip.status,
+        progress=clip.progress,
+        logs=list(clip.logs or []),
+        error_message=clip.error_message,
+        cancel_requested=clip.cancel_requested,
+        created_at=clip.created_at,
+        updated_at=clip.updated_at,
     )

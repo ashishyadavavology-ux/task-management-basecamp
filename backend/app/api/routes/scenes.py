@@ -523,6 +523,79 @@ async def start_scene_i2v_generation(
     return serialize_task(task)
 
 
+def _apply_narration_audio(
+    sc: Scene,
+    saved_path: Path,
+    source_label: str,
+    measured: float | None,
+) -> None:
+    if sc.narration_audio_path and sc.narration_audio_path != str(saved_path):
+        safe_delete_file(sc.narration_audio_path)
+    sc.narration_audio_path = str(saved_path)
+    sc.narration_audio_source = source_label
+    sc.narration_duration_sec = measured
+    if measured:
+        min_needed = round(measured + 0.5, 1)
+        if min_needed > sc.estimated_duration_sec:
+            sc.estimated_duration_sec = min_needed
+        if sc.trim_end_sec is not None and (sc.trim_end_sec - sc.trim_start_sec) < measured:
+            sc.trim_end_sec = round(sc.trim_start_sec + min_needed, 1)
+    sc.updated_at = datetime.now(timezone.utc)
+
+
+@router.post("/generate-narration", response_model=list[SceneOut])
+async def generate_all_scenes_tts(
+    project_id: str,
+    payload: TtsGenRequest,
+    overwrite: bool = False,
+    db: Session = Depends(get_db),
+):
+    proj = db.get(Project, project_id)
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    scenes = db.scalars(
+        select(Scene).where(Scene.project_id == project_id).order_by(Scene.order_index)
+    ).all()
+    if not scenes:
+        raise HTTPException(status_code=400, detail="Project has no scenes.")
+
+    for sc in scenes:
+        if not sc.narration_text.strip():
+            continue
+        if sc.narration_audio_path and Path(sc.narration_audio_path).exists() and not overwrite:
+            continue
+        dest_dir = settings.audio_dir / project_id / sc.id
+        out_path = dest_dir / f"tts_{uuid.uuid4().hex[:10]}.mp3"
+        try:
+            saved_path, used_provider, dur = await synthesize_speech(
+                text=sc.narration_text,
+                language=payload.language or proj.language,
+                output_path=out_path,
+                provider=payload.provider or proj.tts_provider,
+                gender=payload.gender,
+                voice=payload.voice or proj.tts_voice,
+                speed=payload.speed or proj.tts_speed,
+                pitch_hz=payload.pitch_hz,
+                volume=payload.volume,
+            )
+            if not saved_path.exists() or saved_path.stat().st_size < 100:
+                raise TtsError("TTS produced an empty audio file.")
+            measured = dur or get_audio_duration_sec(saved_path) or probe_media_duration(saved_path)
+            _apply_narration_audio(sc, saved_path, f"tts:{used_provider}", measured)
+        except TtsError as exc:
+            # Preserve any already-generated scenes and report failure clearly
+            db.commit()
+            status_code = 422 if exc.unconfigured else 502
+            raise HTTPException(
+                status_code=status_code,
+                detail=f"Scene {sc.order_index + 1} ('{sc.title}'): {exc}",
+            ) from exc
+
+    proj.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return [serialize_scene(s) for s in scenes]
+
+
 @router.post("/{scene_id}/audio/tts", response_model=SceneOut)
 async def generate_scene_tts(
     project_id: str,
@@ -538,31 +611,30 @@ async def generate_scene_tts(
         raise HTTPException(status_code=400, detail="Scene narration text is empty.")
 
     dest_dir = settings.audio_dir / project_id / scene_id
-    out_path = dest_dir / f"tts_{uuid.uuid4().hex[:10]}.wav"
+    out_path = dest_dir / f"tts_{uuid.uuid4().hex[:10]}.mp3"
 
     try:
         saved_path, used_provider, dur = await synthesize_speech(
             text=sc.narration_text,
-            language=proj.language,
+            language=payload.language or proj.language,
             output_path=out_path,
             provider=payload.provider or proj.tts_provider,
+            gender=payload.gender,
             voice=payload.voice or proj.tts_voice,
             speed=payload.speed or proj.tts_speed,
+            pitch_hz=payload.pitch_hz,
+            volume=payload.volume,
         )
+        if not saved_path.exists() or saved_path.stat().st_size < 100:
+            raise TtsError("TTS did not produce a valid audio file.")
     except TtsError as exc:
-        status_code = 422 if exc.unconfigured else 500
+        # Existing scene narration audio is preserved untouched
+        status_code = 422 if exc.unconfigured else 502
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
 
-    if sc.narration_audio_path and sc.narration_audio_path != str(saved_path):
-        safe_delete_file(sc.narration_audio_path)
-
     measured = dur or get_audio_duration_sec(saved_path) or probe_media_duration(saved_path)
-    sc.narration_audio_path = str(saved_path)
-    sc.narration_audio_source = f"tts:{used_provider}"
-    sc.narration_duration_sec = measured
-    if measured and measured > sc.estimated_duration_sec:
-        sc.estimated_duration_sec = round(measured + 0.6, 1)
-    sc.updated_at = datetime.now(timezone.utc)
+    _apply_narration_audio(sc, saved_path, f"tts:{used_provider}", measured)
+    proj.updated_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(sc)
     return serialize_scene(sc)
@@ -578,16 +650,8 @@ async def upload_scene_narration(
     sc = _get_scene_or_404(db, project_id, scene_id)
     dest_dir = settings.audio_dir / project_id / scene_id
     saved_path, _, _ = await validate_and_save_audio(file, dest_dir)
-    if sc.narration_audio_path and sc.narration_audio_path != str(saved_path):
-        safe_delete_file(sc.narration_audio_path)
-
     measured = get_audio_duration_sec(saved_path) or probe_media_duration(saved_path)
-    sc.narration_audio_path = str(saved_path)
-    sc.narration_audio_source = "uploaded"
-    sc.narration_duration_sec = measured
-    if measured and measured > sc.estimated_duration_sec:
-        sc.estimated_duration_sec = round(measured + 0.5, 1)
-    sc.updated_at = datetime.now(timezone.utc)
+    _apply_narration_audio(sc, saved_path, "uploaded", measured)
     db.commit()
     db.refresh(sc)
     return serialize_scene(sc)

@@ -379,11 +379,21 @@ export const ThreeCinematicPreview: React.FC<ThreeCinematicPreviewProps> = ({
         }}
       >
         {isAiClipReady && scene?.video_clip_url ? (
-          <img
-            src={scene.video_clip_url}
-            alt={scene.title}
-            className="h-full w-full object-cover"
-          />
+          /\.(mp4|webm|mov)(\?|$)/i.test(scene.video_clip_url) ? (
+            <video
+              controls
+              loop
+              playsInline
+              src={scene.video_clip_url}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <img
+              src={scene.video_clip_url}
+              alt={scene.title}
+              className="h-full w-full object-cover"
+            />
+          )
         ) : (
           <div ref={mountRef} className="h-full w-full" />
         )}
