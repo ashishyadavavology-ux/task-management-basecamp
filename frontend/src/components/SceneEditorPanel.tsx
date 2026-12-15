@@ -1,0 +1,838 @@
+import React, { useState } from "react";
+import {
+  AlertCircle,
+  Camera,
+  Film,
+  Image as ImageIcon,
+  Mic,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  Upload,
+  Video,
+  Volume2,
+  XCircle,
+} from "lucide-react";
+import type {
+  BackgroundTask,
+  ProjectDetail,
+  ProviderStatusResponse,
+  Scene,
+} from "../types/studio";
+import { ThreeCinematicPreview } from "./ThreeCinematicPreview";
+import { TimelineEditor } from "./TimelineEditor";
+
+interface SceneEditorPanelProps {
+  project: ProjectDetail;
+  providerStatus: ProviderStatusResponse | null;
+  tasks: BackgroundTask[];
+  selectedSceneId: string | null;
+  isPlaying: boolean;
+  playheadSec: number;
+  progressInScene: number;
+  onSelectScene: (id: string) => void;
+  onTogglePlay: () => void;
+  onStop: () => void;
+  onSeek: (sec: number) => void;
+  onAddScene: () => Promise<void>;
+  onUpdateScene: (sceneId: string, patch: Record<string, unknown>) => Promise<void>;
+  onDeleteScene: (sceneId: string) => Promise<void>;
+  onReorderScenes: (ids: string[]) => Promise<void>;
+  onRegenerateScene: (sceneId: string) => Promise<void>;
+  onUploadSceneImage: (sceneId: string, file: File) => Promise<void>;
+  onGenerateSceneImage: (sceneId: string, provider?: string) => Promise<void>;
+  onGenerateSceneI2V: (sceneId: string, provider?: string) => Promise<void>;
+  onCancelTask: (taskId: string) => Promise<void>;
+  onGenerateTts: (sceneId: string, opts?: { provider?: string; voice?: string; speed?: number }) => Promise<void>;
+  onUploadNarration: (sceneId: string, file: File) => Promise<void>;
+  onUploadSfx: (sceneId: string, file: File) => Promise<void>;
+}
+
+const VFX_OPTIONS = [
+  { id: "light_rays", label: "Light Rays" },
+  { id: "particles", label: "Particles" },
+  { id: "fog", label: "Fog / Mist" },
+  { id: "clouds", label: "Clouds" },
+  { id: "rain", label: "Rain" },
+  { id: "fire", label: "Fire / Embers" },
+];
+
+const CAMERA_OPTIONS = [
+  { id: "zoom_in", label: "Zoom In" },
+  { id: "zoom_out", label: "Zoom Out" },
+  { id: "pan_left", label: "Pan Left" },
+  { id: "pan_right", label: "Pan Right" },
+  { id: "parallax_drift", label: "Parallax 2.5D Drift" },
+  { id: "static", label: "Static Frame" },
+];
+
+const TRANSITIONS = [
+  { id: "crossfade", label: "Crossfade" },
+  { id: "fade_black", label: "Fade to Black" },
+  { id: "slide_left", label: "Slide Left" },
+  { id: "zoom_blur", label: "Zoom Blur" },
+  { id: "cut", label: "Hard Cut" },
+];
+
+export const SceneEditorPanel: React.FC<SceneEditorPanelProps> = ({
+  project,
+  providerStatus,
+  tasks,
+  selectedSceneId,
+  isPlaying,
+  playheadSec,
+  progressInScene,
+  onSelectScene,
+  onTogglePlay,
+  onStop,
+  onSeek,
+  onAddScene,
+  onUpdateScene,
+  onDeleteScene,
+  onReorderScenes,
+  onRegenerateScene,
+  onUploadSceneImage,
+  onGenerateSceneImage,
+  onGenerateSceneI2V,
+  onCancelTask,
+  onGenerateTts,
+  onUploadNarration,
+  onUploadSfx,
+}) => {
+  const [inspectorTab, setInspectorTab] = useState<"narrative" | "visuals" | "audio">("narrative");
+  const [ttsLoading, setTtsLoading] = useState(false);
+  const [ttsError, setTtsError] = useState<string | null>(null);
+  const [imageProvider, setImageProvider] = useState("comfyui");
+  const [i2vProvider, setI2vProvider] = useState("comfyui_svd");
+  const [ttsProvider, setTtsProvider] = useState(project.tts_provider || "auto");
+  const [ttsVoice, setTtsVoice] = useState(project.tts_voice || "default");
+  const [ttsSpeed, setTtsSpeed] = useState(project.tts_speed || 1.0);
+
+  const selectedScene: Scene | null =
+    project.scenes.find((s) => s.id === selectedSceneId) || project.scenes[0] || null;
+
+  const activeImageTask = selectedScene
+    ? tasks.find(
+        (t) =>
+          t.scene_id === selectedScene.id &&
+          t.task_type === "image_gen" &&
+          (t.status === "queued" || t.status === "running"),
+      )
+    : undefined;
+
+  const activeI2VTask = selectedScene
+    ? tasks.find(
+        (t) =>
+          t.scene_id === selectedScene.id &&
+          t.task_type === "i2v_gen" &&
+          (t.status === "queued" || t.status === "running"),
+      )
+    : undefined;
+
+  const toggleCharacterOnScene = (charId: string) => {
+    if (!selectedScene) return;
+    const set = new Set(selectedScene.character_ids);
+    if (set.has(charId)) set.delete(charId);
+    else set.add(charId);
+    onUpdateScene(selectedScene.id, { character_ids: Array.from(set) });
+  };
+
+  const toggleEffectOnScene = (eff: string) => {
+    if (!selectedScene) return;
+    const cur = selectedScene.lighting_vfx?.effects || [];
+    const next = cur.includes(eff) ? cur.filter((e) => e !== eff) : [...cur, eff];
+    onUpdateScene(selectedScene.id, {
+      lighting_vfx: {
+        lighting: selectedScene.lighting_vfx?.lighting || "Cinematic Key Light",
+        effects: next,
+        intensity: selectedScene.lighting_vfx?.intensity ?? 0.5,
+      },
+    });
+  };
+
+  const handleRunTts = async () => {
+    if (!selectedScene) return;
+    setTtsError(null);
+    setTtsLoading(true);
+    try {
+      await onGenerateTts(selectedScene.id, {
+        provider: ttsProvider,
+        voice: ttsVoice,
+        speed: ttsSpeed,
+      });
+    } catch (err) {
+      setTtsError(err instanceof Error ? err.message : "TTS failed.");
+    } finally {
+      setTtsLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-12">
+        {/* Left: Scene Stack */}
+        <div className="rounded-2xl border border-zinc-800 bg-[#12151c] p-3 lg:col-span-3 flex flex-col max-h-[540px]">
+          <div className="mb-3 flex items-center justify-between px-1">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              Scenes ({project.scenes.length})
+            </h3>
+            <button
+              type="button"
+              onClick={onAddScene}
+              className="inline-flex items-center gap-1 rounded-lg bg-violet-600/20 px-2.5 py-1 text-xs font-medium text-violet-300 hover:bg-violet-600 hover:text-white"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add</span>
+            </button>
+          </div>
+
+          <div className="flex-1 space-y-2 overflow-y-auto pr-1">
+            {project.scenes.length === 0 ? (
+              <p className="py-8 text-center text-xs text-zinc-500">
+                No scenes yet. Add one manually or generate from the Story tab.
+              </p>
+            ) : (
+              project.scenes.map((sc) => {
+                const active = sc.id === selectedScene?.id;
+                return (
+                  <div
+                    key={sc.id}
+                    onClick={() => onSelectScene(sc.id)}
+                    className={`cursor-pointer rounded-xl border p-2.5 transition ${
+                      active
+                        ? "border-violet-500 bg-violet-950/25"
+                        : "border-zinc-800/90 bg-[#0d1016] hover:border-zinc-700"
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      {sc.image_url ? (
+                        <img
+                          src={sc.image_url}
+                          alt={sc.title}
+                          className="h-11 w-14 shrink-0 rounded-lg object-cover border border-zinc-700"
+                        />
+                      ) : (
+                        <div className="flex h-11 w-14 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-[10px] text-zinc-500">
+                          No img
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="truncate text-xs font-semibold text-white">
+                            {sc.order_index + 1}. {sc.title}
+                          </span>
+                          <span className="font-mono text-[10px] text-zinc-400">
+                            {sc.effective_duration_sec}s
+                          </span>
+                        </div>
+                        <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-400">
+                          {sc.narration_text || "No narration"}
+                        </p>
+                        <div className="mt-1.5 flex items-center gap-1.5 text-[10px]">
+                          <span
+                            className={`rounded px-1.5 py-0.5 ${
+                              sc.image_url
+                                ? "bg-emerald-500/15 text-emerald-300"
+                                : "bg-zinc-800 text-zinc-500"
+                            }`}
+                          >
+                            {sc.image_url ? "Img" : "No Img"}
+                          </span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 ${
+                              sc.narration_audio_url
+                                ? "bg-emerald-500/15 text-emerald-300"
+                                : "bg-zinc-800 text-zinc-500"
+                            }`}
+                          >
+                            {sc.narration_audio_url ? "Voice" : "No Voice"}
+                          </span>
+                          <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-300">
+                            {sc.animation_mode === "ai_i2v" ? "AI I2V" : "3D Cam"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Center: Live Three.js / Video Stage */}
+        <div className="lg:col-span-5">
+          <ThreeCinematicPreview
+            scene={selectedScene}
+            aspectRatio={project.aspect_ratio}
+            isPlaying={isPlaying}
+            progressInScene={progressInScene}
+            subtitlesEnabled={project.subtitles_enabled}
+          />
+        </div>
+
+        {/* Right: Multi-tab Scene Inspector */}
+        <div className="rounded-2xl border border-zinc-800 bg-[#12151c] p-4 lg:col-span-4 flex flex-col max-h-[540px]">
+          {!selectedScene ? (
+            <div className="flex flex-1 items-center justify-center text-xs text-zinc-500">
+              Select or add a scene to edit its properties.
+            </div>
+          ) : (
+            <>
+              <div className="mb-3 flex items-center justify-between gap-2 border-b border-zinc-800 pb-2.5">
+                <div className="flex items-center gap-1">
+                  {(
+                    [
+                      { id: "narrative", label: "Script & Prompts" },
+                      { id: "visuals", label: "Visuals & Motion" },
+                      { id: "audio", label: "Voice & SFX" },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setInspectorTab(t.id)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                        inspectorTab === t.id
+                          ? "bg-violet-600 text-white"
+                          : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  title="Delete scene"
+                  onClick={() => {
+                    if (window.confirm(`Delete "${selectedScene.title}"?`)) {
+                      onDeleteScene(selectedScene.id);
+                    }
+                  }}
+                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-rose-400"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-3 overflow-y-auto pr-1 text-xs">
+                {inspectorTab === "narrative" && (
+                  <>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="col-span-2">
+                        <label className="mb-1 block text-[11px] text-zinc-400">Scene Title</label>
+                        <input
+                          value={selectedScene.title}
+                          onChange={(e) =>
+                            onUpdateScene(selectedScene.id, { title: e.target.value })
+                          }
+                          className="w-full rounded-lg border border-zinc-800 bg-[#0d1016] px-2.5 py-1.5 text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] text-zinc-400">Duration (sec)</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={300}
+                          step={0.5}
+                          value={selectedScene.estimated_duration_sec}
+                          onChange={(e) =>
+                            onUpdateScene(selectedScene.id, {
+                              estimated_duration_sec: Math.max(1, Number(e.target.value) || 4),
+                            })
+                          }
+                          className="w-full rounded-lg border border-zinc-800 bg-[#0d1016] px-2.5 py-1.5 font-mono text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">
+                        Narration Text (Unicode / Hindi / English)
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={selectedScene.narration_text}
+                        onChange={(e) =>
+                          onUpdateScene(selectedScene.id, { narration_text: e.target.value })
+                        }
+                        className="w-full rounded-lg border border-zinc-800 bg-[#0d1016] p-2 text-zinc-100"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">
+                        Characters in Scene (Consistency Injection)
+                      </label>
+                      {project.characters.length === 0 ? (
+                        <p className="text-[11px] text-zinc-500">
+                          No characters in project yet. Add characters in the Character Library tab.
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {project.characters.map((ch) => {
+                            const checked = selectedScene.character_ids.includes(ch.id);
+                            return (
+                              <button
+                                key={ch.id}
+                                type="button"
+                                onClick={() => toggleCharacterOnScene(ch.id)}
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] ${
+                                  checked
+                                    ? "border-violet-500 bg-violet-500/20 text-violet-200"
+                                    : "border-zinc-800 bg-[#0d1016] text-zinc-400"
+                                }`}
+                              >
+                                {ch.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">
+                        Background & Environment Description
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={selectedScene.background_description}
+                        onChange={(e) =>
+                          onUpdateScene(selectedScene.id, { background_description: e.target.value })
+                        }
+                        className="w-full rounded-lg border border-zinc-800 bg-[#0d1016] p-2 text-zinc-200"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="mb-1 flex items-center justify-between">
+                        <label className="text-[11px] text-zinc-400">Image Generation Prompt</label>
+                        <button
+                          type="button"
+                          onClick={() => onRegenerateScene(selectedScene.id)}
+                          className="inline-flex items-center gap-1 text-[11px] text-violet-400 hover:text-violet-300"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          <span>Rebuild Prompts</span>
+                        </button>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={selectedScene.image_prompt}
+                        onChange={(e) =>
+                          onUpdateScene(selectedScene.id, { image_prompt: e.target.value })
+                        }
+                        className="w-full rounded-lg border border-zinc-800 bg-[#0d1016] p-2 text-zinc-200"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">
+                        Image-to-Video Animation Prompt
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={selectedScene.animation_prompt}
+                        onChange={(e) =>
+                          onUpdateScene(selectedScene.id, { animation_prompt: e.target.value })
+                        }
+                        className="w-full rounded-lg border border-zinc-800 bg-[#0d1016] p-2 text-zinc-200"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {inspectorTab === "visuals" && (
+                  <>
+                    {/* Scene Image Source: Upload or AI Generate */}
+                    <div className="rounded-xl border border-zinc-800 bg-[#0d1016] p-3 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-zinc-200 flex items-center gap-1.5">
+                          <ImageIcon className="h-3.5 w-3.5 text-violet-400" />
+                          Scene Visual Asset
+                        </span>
+                        <span className="text-[10px] uppercase text-zinc-400">
+                          {selectedScene.image_source === "uploaded"
+                            ? "User Uploaded"
+                            : selectedScene.image_source === "generated"
+                            ? "AI Generated"
+                            : "None"}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-zinc-800">
+                          <Upload className="h-3.5 w-3.5 text-emerald-400" />
+                          <span>Upload Manual Image</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) onUploadSceneImage(selectedScene.id, f);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+
+                        <select
+                          value={imageProvider}
+                          onChange={(e) => setImageProvider(e.target.value)}
+                          className="rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-200"
+                        >
+                          <option value="comfyui">ComfyUI (Local)</option>
+                          <option value="sd_webui">SD WebUI (Local)</option>
+                        </select>
+
+                        <button
+                          type="button"
+                          disabled={Boolean(activeImageTask)}
+                          onClick={() => onGenerateSceneImage(selectedScene.id, imageProvider)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-violet-500 disabled:opacity-50"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                          <span>{activeImageTask ? `Generating ${activeImageTask.progress}%` : "Generate AI Image"}</span>
+                        </button>
+                      </div>
+
+                      {selectedScene.image_error && (
+                        <div className="flex items-start gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 text-[11px] text-rose-300">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                          <span>{selectedScene.image_error}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Animation Mode Selector */}
+                    <div className="rounded-xl border border-zinc-800 bg-[#0d1016] p-3 space-y-2.5">
+                      <span className="block font-semibold text-zinc-200">Animation Mode</span>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateScene(selectedScene.id, { animation_mode: "cinematic_3d" })
+                          }
+                          className={`rounded-lg border p-2 text-left transition ${
+                            selectedScene.animation_mode === "cinematic_3d"
+                              ? "border-violet-500 bg-violet-500/15 text-white"
+                              : "border-zinc-800 bg-zinc-950 text-zinc-400"
+                          }`}
+                        >
+                          <div className="font-semibold">A. Cinematic 3D</div>
+                          <div className="text-[10px] text-zinc-400">
+                            Camera pan/zoom, parallax & VFX
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateScene(selectedScene.id, { animation_mode: "ai_i2v" })
+                          }
+                          className={`rounded-lg border p-2 text-left transition ${
+                            selectedScene.animation_mode === "ai_i2v"
+                              ? "border-emerald-500 bg-emerald-500/15 text-white"
+                              : "border-zinc-800 bg-zinc-950 text-zinc-400"
+                          }`}
+                        >
+                          <div className="font-semibold">B. AI Image-to-Video</div>
+                          <div className="text-[10px] text-zinc-400">
+                            Real video clip via SVD/I2V API
+                          </div>
+                        </button>
+                      </div>
+
+                      {selectedScene.animation_mode === "ai_i2v" && (
+                        <div className="space-y-2 border-t border-zinc-800 pt-2">
+                          <div className="flex items-center gap-2">
+                            <select
+                              value={i2vProvider}
+                              onChange={(e) => setI2vProvider(e.target.value)}
+                              className="flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-[11px] text-zinc-200"
+                            >
+                              <option value="comfyui_svd">ComfyUI SVD (Local)</option>
+                              <option value="custom_http">Custom I2V API</option>
+                            </select>
+                            {activeI2VTask ? (
+                              <button
+                                type="button"
+                                onClick={() => onCancelTask(activeI2VTask.id)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                              >
+                                <XCircle className="h-3.5 w-3.5" />
+                                <span>Cancel ({activeI2VTask.progress}%)</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!selectedScene.image_url}
+                                onClick={() => onGenerateSceneI2V(selectedScene.id, i2vProvider)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                              >
+                                <Video className="h-3.5 w-3.5" />
+                                <span>Generate AI Clip</span>
+                              </button>
+                            )}
+                          </div>
+                          {selectedScene.video_error && (
+                            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-200">
+                              {selectedScene.video_error}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Camera, Transition, Lighting & VFX */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="mb-1 flex items-center gap-1 text-[11px] text-zinc-400">
+                          <Camera className="h-3 w-3" /> Camera Motion
+                        </label>
+                        <select
+                          value={selectedScene.camera_movement}
+                          onChange={(e) =>
+                            onUpdateScene(selectedScene.id, { camera_movement: e.target.value })
+                          }
+                          className="w-full rounded-lg border border-zinc-800 bg-[#0d1016] px-2 py-1.5 text-white"
+                        >
+                          {CAMERA_OPTIONS.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 flex items-center gap-1 text-[11px] text-zinc-400">
+                          <Film className="h-3 w-3" /> Transition
+                        </label>
+                        <select
+                          value={selectedScene.transition}
+                          onChange={(e) =>
+                            onUpdateScene(selectedScene.id, { transition: e.target.value })
+                          }
+                          className="w-full rounded-lg border border-zinc-800 bg-[#0d1016] px-2 py-1.5 text-white"
+                        >
+                          {TRANSITIONS.map((tr) => (
+                            <option key={tr.id} value={tr.id}>
+                              {tr.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">Lighting Mood</label>
+                      <input
+                        value={selectedScene.lighting_vfx?.lighting || ""}
+                        onChange={(e) =>
+                          onUpdateScene(selectedScene.id, {
+                            lighting_vfx: {
+                              ...(selectedScene.lighting_vfx || {}),
+                              lighting: e.target.value,
+                              effects: selectedScene.lighting_vfx?.effects || [],
+                            },
+                          })
+                        }
+                        className="w-full rounded-lg border border-zinc-800 bg-[#0d1016] px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">Atmospheric VFX Layers</label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {VFX_OPTIONS.map((vfx) => {
+                          const on = (selectedScene.lighting_vfx?.effects || []).includes(vfx.id);
+                          return (
+                            <button
+                              key={vfx.id}
+                              type="button"
+                              onClick={() => toggleEffectOnScene(vfx.id)}
+                              className={`rounded-lg border px-2 py-1 text-[11px] ${
+                                on
+                                  ? "border-violet-500 bg-violet-500/20 text-violet-200"
+                                  : "border-zinc-800 bg-[#0d1016] text-zinc-400"
+                              }`}
+                            >
+                              {vfx.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {inspectorTab === "audio" && (
+                  <>
+                    <div className="rounded-xl border border-zinc-800 bg-[#0d1016] p-3 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-zinc-200 flex items-center gap-1.5">
+                          <Mic className="h-3.5 w-3.5 text-emerald-400" />
+                          Narration Voiceover
+                        </span>
+                        <span className="text-[10px] text-zinc-400">
+                          {selectedScene.narration_audio_source !== "none"
+                            ? selectedScene.narration_audio_source
+                            : "Not generated"}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <select
+                          value={ttsProvider}
+                          onChange={(e) => setTtsProvider(e.target.value)}
+                          className="rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-[11px] text-white"
+                        >
+                          <option value="auto">Auto Local TTS</option>
+                          <option value="piper">Piper TTS</option>
+                          <option value="windows_sapi">Windows Speech</option>
+                          <option value="espeak">eSpeak-NG</option>
+                          <option value="elevenlabs">ElevenLabs API</option>
+                        </select>
+                        <select
+                          value={ttsVoice}
+                          onChange={(e) => setTtsVoice(e.target.value)}
+                          className="rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-[11px] text-white"
+                        >
+                          {(providerStatus?.voices || [{ id: "default", label: "Default Voice" }]).map(
+                            (v) => (
+                              <option key={v.id} value={v.id}>
+                                {v.label}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </div>
+
+                      <div>
+                        <div className="flex justify-between text-[11px] text-zinc-400">
+                          <span>Speaking Speed</span>
+                          <span className="font-mono">{ttsSpeed.toFixed(2)}x</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.7}
+                          max={1.4}
+                          step={0.05}
+                          value={ttsSpeed}
+                          onChange={(e) => setTtsSpeed(Number(e.target.value))}
+                          className="w-full accent-emerald-500"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={ttsLoading || !selectedScene.narration_text.trim()}
+                          onClick={handleRunTts}
+                          className="flex-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                        >
+                          {ttsLoading ? "Synthesizing..." : "Generate Narration TTS"}
+                        </button>
+
+                        <label className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] text-zinc-200 hover:bg-zinc-800">
+                          <Upload className="h-3 w-3" />
+                          <span>Upload Voice</span>
+                          <input
+                            type="file"
+                            accept="audio/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) onUploadNarration(selectedScene.id, f);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      {ttsError && (
+                        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 text-[11px] text-rose-300">
+                          {ttsError}
+                        </div>
+                      )}
+
+                      {selectedScene.narration_audio_url && (
+                        <audio
+                          controls
+                          src={selectedScene.narration_audio_url}
+                          className="w-full h-8"
+                        />
+                      )}
+                    </div>
+
+                    {/* Scene Sound Effects */}
+                    <div className="rounded-xl border border-zinc-800 bg-[#0d1016] p-3 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-zinc-200 flex items-center gap-1.5">
+                          <Volume2 className="h-3.5 w-3.5 text-amber-400" />
+                          Scene Sound Effect (SFX)
+                        </span>
+                        <label className="cursor-pointer rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800">
+                          Upload SFX
+                          <input
+                            type="file"
+                            accept="audio/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) onUploadSfx(selectedScene.id, f);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-[11px] text-zinc-400">
+                          <span>SFX Volume</span>
+                          <span>{Math.round(selectedScene.sfx_volume * 100)}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1.2}
+                          step={0.05}
+                          value={selectedScene.sfx_volume}
+                          onChange={(e) =>
+                            onUpdateScene(selectedScene.id, { sfx_volume: Number(e.target.value) })
+                          }
+                          className="w-full accent-amber-400"
+                        />
+                      </div>
+                      {selectedScene.sfx_audio_url && (
+                        <audio controls src={selectedScene.sfx_audio_url} className="w-full h-8" />
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom NLE Timeline */}
+      <TimelineEditor
+        project={project}
+        selectedSceneId={selectedScene?.id || null}
+        isPlaying={isPlaying}
+        playheadSec={playheadSec}
+        onSelectScene={onSelectScene}
+        onTogglePlay={onTogglePlay}
+        onStop={onStop}
+        onSeek={onSeek}
+        onReorderScenes={onReorderScenes}
+        onUpdateScene={onUpdateScene}
+        onRegenerateScene={onRegenerateScene}
+      />
+    </div>
+  );
+};
