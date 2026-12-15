@@ -398,8 +398,18 @@ async def synthesize_speech(
     chosen = (provider or settings.tts_provider or "auto").lower()
 
     if chosen == "auto":
-        # Prefer Edge TTS first for natural Hindi & English neural voices
-        chosen = "edge_tts"
+        # Local-first: use Piper TTS if a suitable local .onnx voice model is installed;
+        # otherwise use free Edge TTS (with Hindi/English neural voices) as fallback.
+        if is_hindi:
+            if _find_piper_binary() and _find_piper_hindi_model():
+                chosen = "piper"
+            else:
+                chosen = "edge_tts"
+        else:
+            if _find_piper_binary() and _find_piper_models():
+                chosen = "piper"
+            else:
+                chosen = "edge_tts"
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
 

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   CheckCircle2,
   Cpu,
@@ -7,11 +7,18 @@ import {
   Film,
   Music,
   RefreshCw,
+  ShieldCheck,
   Upload,
   XCircle,
   AlertTriangle,
 } from "lucide-react";
-import type { BackgroundTask, ProjectDetail, ProviderStatusResponse } from "../types/studio";
+import { studioApi } from "../api/client";
+import type {
+  BackgroundTask,
+  HardwareEngineReport,
+  ProjectDetail,
+  ProviderStatusResponse,
+} from "../types/studio";
 
 interface ExportAndProvidersPanelProps {
   project: ProjectDetail | null;
@@ -39,6 +46,11 @@ export const ExportAndProvidersPanel: React.FC<ExportAndProvidersPanelProps> = (
   const [selectedBgmPreset, setSelectedBgmPreset] = useState("ambient_cinematic");
   const [bgmBusy, setBgmBusy] = useState(false);
   const [exportErr, setExportErr] = useState<string | null>(null);
+  const [hwReport, setHwReport] = useState<HardwareEngineReport | null>(null);
+
+  useEffect(() => {
+    studioApi.getLocalHardwareReport().then(setHwReport).catch(() => {});
+  }, []);
 
   const activeExportTask = project
     ? tasks.find(
@@ -457,6 +469,82 @@ export const ExportAndProvidersPanel: React.FC<ExportAndProvidersPanelProps> = (
           ))}
         </div>
       </div>
+
+      {/* Hardware Compatibility & Model Licensing Audit */}
+      {hwReport && (
+        <div className="rounded-2xl border border-zinc-800 bg-[#12151c] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-violet-400" />
+              <h2 className="text-base font-semibold text-white">
+                Local Hardware Compatibility & Model Licenses
+              </h2>
+            </div>
+            <span className="font-mono text-xs text-zinc-400">
+              {hwReport.cpu.cores} Threads · {hwReport.memory.total_gb} GB RAM · {hwReport.disk.free_gb} GB Free
+            </span>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3 text-xs">
+            <div className="rounded-xl border border-zinc-800 bg-[#0d1016] p-3">
+              <div className="text-zinc-400">NVIDIA CUDA / VRAM</div>
+              <div className="mt-1 font-semibold text-white">
+                {hwReport.gpu.has_nvidia_gpu
+                  ? `${hwReport.gpu.gpu_name} (${hwReport.gpu.vram_total_mb} MB)`
+                  : "None detected (CPU Fallback)"}
+              </div>
+              <div className="mt-0.5 text-[11px] text-zinc-400">
+                FP16: {hwReport.gpu.fp16_supported ? "Supported" : "Unavailable"}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-zinc-800 bg-[#0d1016] p-3">
+              <div className="text-zinc-400">MuseTalk 1.5 Local Worker</div>
+              <div className="mt-1 font-semibold text-white">
+                {hwReport.musetalk.weights_ready ? "Weights Downloaded" : "Weights Not Downloaded"}
+              </div>
+              <div className="mt-0.5 text-[11px] text-zinc-400">
+                Python 3.10 Venv: {hwReport.musetalk.venv310_ready ? "Ready" : "Not Installed"}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-zinc-800 bg-[#0d1016] p-3">
+              <div className="text-zinc-400">CPU / RAM Warnings</div>
+              <div className="mt-1 text-[11px] text-amber-300">
+                {hwReport.warnings.length
+                  ? hwReport.warnings[0]
+                  : "Hardware meets CUDA GPU FP16 requirements."}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3 text-xs">
+            {hwReport.licenses.map((lic) => (
+              <div
+                key={lic.id}
+                className={`rounded-xl border p-3 ${
+                  lic.commercial_allowed
+                    ? "border-emerald-500/30 bg-emerald-500/5"
+                    : "border-rose-500/30 bg-rose-500/5"
+                }`}
+              >
+                <div className="flex items-center justify-between font-semibold text-white">
+                  <span>{lic.name}</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] ${
+                      lic.enabled ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"
+                    }`}
+                  >
+                    {lic.enabled ? "Enabled" : "Restricted"}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-zinc-300">Code: {lic.code_license}</p>
+                <p className="text-[11px] text-zinc-400">Weights: {lic.weights_license}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

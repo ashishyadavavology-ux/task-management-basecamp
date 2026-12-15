@@ -11,6 +11,8 @@ import httpx
 
 from app.core.config import settings
 from app.providers.base import ProviderCapability
+from app.services.hardware_service import get_musetalk_install_status
+from app.services.musetalk_worker import MuseTalkWorkerError, run_musetalk_local_inference
 
 
 class LipSyncError(RuntimeError):
@@ -62,22 +64,24 @@ async def generate_lipsync_video(
                 fps=fps,
                 progress_cb=progress_cb,
             )
-        if settings.musetalk_repo_dir:
-            return await _run_local_musetalk_cli(
-                repo_dir=Path(settings.musetalk_repo_dir),
-                portrait_image_path=portrait_image_path,
-                speech_audio_path=speech_audio_path,
-                output_video_path=output_video_path,
+        try:
+            return await run_musetalk_local_inference(
+                image_path=portrait_image_path,
+                audio_path=speech_audio_path,
+                output_mp4_path=output_video_path,
                 fps=fps,
                 cancel_check=cancel_check,
                 progress_cb=progress_cb,
             )
-        raise LipSyncError(
-            "MuseTalk is not configured/running. Set MUSETALK_API_URL (e.g. http://127.0.0.1:8010/generate) or MUSETALK_REPO_DIR in backend/.env.",
-            unconfigured=True,
-        )
+        except MuseTalkWorkerError as exc:
+            raise LipSyncError(str(exc), unconfigured=exc.unconfigured) from exc
 
     if chosen == "wav2lip":
+        if not settings.allow_noncommercial_wav2lip:
+            raise LipSyncError(
+                "Wav2Lip is disabled due to its Oxford LRS2 non-commercial weights license restriction. Use MuseTalk 1.5 (MIT) instead, or set ALLOW_NONCOMMERCIAL_WAV2LIP=true for personal research use only.",
+                unconfigured=True,
+            )
         if settings.wav2lip_api_url:
             return await _call_http_lipsync(
                 url=settings.wav2lip_api_url,
@@ -428,29 +432,52 @@ async def check_lipsync_providers() -> list[ProviderCapability]:
     except Exception:
         pass
 
-    musetalk_ok = bool(settings.musetalk_api_url or (settings.musetalk_repo_dir and Path(settings.musetalk_repo_dir).exists()))
-    wav2lip_ok = bool(settings.wav2lip_api_url or (settings.wav2lip_repo_dir and Path(settings.wav2lip_repo_dir).exists() and settings.wav2lip_checkpoint and Path(settings.wav2lip_checkpoint).exists()))
+    mt_status = get_musetalk_install_status()
+    musetalk_ok = bool(
+        settings.musetalk_api_url
+        or (mt_status["venv310_ready"] and mt_status["repo_ready"] and mt_status["weights_ready"])
+    )
+    wav2lip_ok = bool(
+        settings.allow_noncommercial_wav2lip
+        and (
+            settings.wav2lip_api_url
+            or (
+                settings.wav2lip_repo_dir
+                and Path(settings.wav2lip_repo_dir).exists()
+                and settings.wav2lip_checkpoint
+                and Path(settings.wav2lip_checkpoint).exists()
+            )
+        )
+    )
 
     return [
         ProviderCapability(
             id="musetalk",
-            name="MuseTalk AI Lip-Sync",
+            name="MuseTalk 1.5 Local Worker (MIT License)",
             category="lipsync",
             kind="local",
             configured=musetalk_ok,
             available=musetalk_ok,
-            detail="Configured via MUSETALK_API_URL / MUSETALK_REPO_DIR" if musetalk_ok else "Set MUSETALK_API_URL or MUSETALK_REPO_DIR in backend/.env",
-            requires_env=["MUSETALK_API_URL", "MUSETALK_REPO_DIR"],
+            detail=(
+                "MuseTalk 1.5 local Python 3.10 worker & weights ready"
+                if musetalk_ok
+                else "Needs Python 3.10 venv & MuseTalk 1.5 model weights (see Hardware & Engine Status)"
+            ),
+            requires_env=[],
         ),
         ProviderCapability(
             id="wav2lip",
-            name="Wav2Lip AI Lip-Sync",
+            name="Wav2Lip (Non-Commercial LRS2 Restricted)",
             category="lipsync",
             kind="local",
             configured=wav2lip_ok,
             available=wav2lip_ok,
-            detail="Configured via WAV2LIP_API_URL / WAV2LIP_REPO_DIR" if wav2lip_ok else "Set WAV2LIP_API_URL or WAV2LIP_REPO_DIR + WAV2LIP_CHECKPOINT",
-            requires_env=["WAV2LIP_API_URL", "WAV2LIP_REPO_DIR", "WAV2LIP_CHECKPOINT"],
+            detail=(
+                "Enabled for non-commercial research only"
+                if settings.allow_noncommercial_wav2lip
+                else "Disabled by default: LRS2 weights are non-commercial only"
+            ),
+            requires_env=["ALLOW_NONCOMMERCIAL_WAV2LIP"],
         ),
         ProviderCapability(
             id="comfyui_lipsync",

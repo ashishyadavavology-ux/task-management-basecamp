@@ -20,6 +20,7 @@ import { studioApi } from "../api/client";
 import type {
   CharacterProfile,
   DialogueSegment,
+  HardwareEngineReport,
   ProjectDetail,
   ProviderStatusResponse,
   TalkingClip,
@@ -53,6 +54,7 @@ export const TalkingCharacterStudioPanel: React.FC<TalkingCharacterStudioPanelPr
   const [attachSceneId, setAttachSceneId] = useState<string>("");
   const [importSceneId, setImportSceneId] = useState<string>("");
   const [previewAudioUrl, setPreviewAudioUrl] = useState<string | null>(null);
+  const [hwReport, setHwReport] = useState<HardwareEngineReport | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const patchTimerRef = useRef<number | null>(null);
   const pendingPatchRef = useRef<Record<string, unknown>>({});
@@ -89,6 +91,7 @@ export const TalkingCharacterStudioPanel: React.FC<TalkingCharacterStudioPanelPr
 
   useEffect(() => {
     loadClips();
+    studioApi.getLocalHardwareReport().then(setHwReport).catch(() => {});
   }, [loadClips]);
 
   useEffect(() => {
@@ -646,10 +649,10 @@ export const TalkingCharacterStudioPanel: React.FC<TalkingCharacterStudioPanelPr
                   onChange={(e) => patchClipDebounced({ lipsync_provider: e.target.value })}
                   className="w-full rounded-lg border border-zinc-800 bg-[#0d1016] px-2.5 py-1.5 text-white"
                 >
-                  <option value="musetalk">MuseTalk (Local GPU / HTTP)</option>
-                  <option value="wav2lip">Wav2Lip (Local GPU / HTTP)</option>
+                  <option value="musetalk">MuseTalk 1.5 Local Worker (MIT)</option>
                   <option value="comfyui_lipsync">ComfyUI (MuseTalk / SadTalker)</option>
-                  <option value="custom_http">Custom GPU Lip-Sync API</option>
+                  <option value="wav2lip">Wav2Lip (Non-Commercial LRS2 Restricted)</option>
+                  <option value="custom_http">Custom Local GPU Endpoint</option>
                 </select>
               </div>
 
@@ -970,17 +973,66 @@ export const TalkingCharacterStudioPanel: React.FC<TalkingCharacterStudioPanelPr
                 </span>
               </div>
 
+              {/* Local AI Engine, GPU & Model Download Status */}
+              {hwReport && (
+                <div className="rounded-xl border border-zinc-800 bg-[#0d1016] p-3 space-y-2 text-[11px]">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-zinc-200">Local AI Engine & Hardware</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                        hwReport.gpu.cuda_available
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : "bg-amber-500/15 text-amber-300"
+                      }`}
+                    >
+                      {hwReport.gpu.cuda_available
+                        ? `CUDA (${hwReport.gpu.gpu_name})`
+                        : "CPU Only · No NVIDIA GPU"}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 text-[10px] text-zinc-400">
+                    <div>
+                      RAM: <strong className="text-zinc-200">{hwReport.memory.total_gb} GB</strong>
+                    </div>
+                    <div>
+                      FP16:{" "}
+                      <strong className={hwReport.gpu.fp16_supported ? "text-emerald-300" : "text-amber-300"}>
+                        {hwReport.gpu.fp16_supported ? "Supported" : "Unavailable (CPU FP32)"}
+                      </strong>
+                    </div>
+                    <div>
+                      Py 3.10 Venv:{" "}
+                      <strong className={hwReport.musetalk.venv310_ready ? "text-emerald-300" : "text-amber-300"}>
+                        {hwReport.musetalk.venv310_ready ? "Ready" : "Not Installed"}
+                      </strong>
+                    </div>
+                    <div>
+                      MuseTalk 1.5 Weights:{" "}
+                      <strong className={hwReport.musetalk.weights_ready ? "text-emerald-300" : "text-amber-300"}>
+                        {hwReport.musetalk.weights_ready ? "Downloaded" : "Pending Download"}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {hwReport.warnings.length > 0 && (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-[10px] text-amber-200 space-y-1">
+                      {hwReport.warnings.map((w, i) => (
+                        <div key={i}>• {w}</div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {!anyLipsyncOnline && (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] text-amber-200 space-y-1">
-                  <div className="font-semibold">AI Lip-Sync Engine Not Configured</div>
+                  <div className="font-semibold">Local MuseTalk 1.5 Setup Required</div>
                   <p className="text-amber-200/80">
-                    Real lip-sync requires a configured GPU/HTTP provider in{" "}
-                    <code className="rounded bg-black/40 px-1">backend/.env</code>:{" "}
-                    <code className="rounded bg-black/40 px-1">MUSETALK_API_URL</code>,{" "}
-                    <code className="rounded bg-black/40 px-1">MUSETALK_REPO_DIR</code>,{" "}
-                    <code className="rounded bg-black/40 px-1">WAV2LIP_API_URL</code>,{" "}
-                    <code className="rounded bg-black/40 px-1">COMFYUI_BASE_URL</code> (with MuseTalk/SadTalker/Wav2Lip node), or{" "}
-                    <code className="rounded bg-black/40 px-1">LIPSYNC_API_URL</code>.
+                    No paid APIs required. Install Python 3.10 + MuseTalk 1.5 weights locally into{" "}
+                    <code className="rounded bg-black/40 px-1">backend/engines/musetalk/</code> (recommended on an NVIDIA CUDA GPU with ≥ 6–8 GB VRAM), or set{" "}
+                    <code className="rounded bg-black/40 px-1">MUSETALK_REPO_DIR</code> in{" "}
+                    <code className="rounded bg-black/40 px-1">backend/.env</code>.
                   </p>
                 </div>
               )}

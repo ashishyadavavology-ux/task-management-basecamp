@@ -61,7 +61,8 @@ class Settings(BaseSettings):
     music_provider: str = "local_synth"  # local_synth | library
 
     # AI Lip-Sync / Talking Character Providers
-    lipsync_provider: str = "musetalk"  # musetalk | wav2lip | comfyui_lipsync | custom_http | none
+    lipsync_provider: str = "musetalk"  # musetalk | comfyui_lipsync | custom_http | none
+    allow_noncommercial_wav2lip: bool = False
     musetalk_api_url: str = ""
     musetalk_repo_dir: str = ""
     wav2lip_api_url: str = ""

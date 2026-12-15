@@ -1,6 +1,7 @@
 import type {
   BackgroundTask,
   CharacterProfile,
+  HardwareEngineReport,
   ProjectDetail,
   ProjectSummary,
   ProviderStatusResponse,
@@ -375,4 +376,5 @@ export const studioApi = {
     request<TalkingClip>(`/api/talking-studio/${clipId}/cancel`, { method: "POST" }),
   attachTalkingToScene: (clipId: string, sceneId: string) =>
     request<Scene>(`/api/talking-studio/${clipId}/attach-to-scene/${sceneId}`, { method: "POST" }),
+  getLocalHardwareReport: () => request<HardwareEngineReport>("/api/local-ai/hardware"),
 };

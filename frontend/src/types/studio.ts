@@ -274,3 +274,41 @@ export interface TalkingClip {
   created_at: string;
   updated_at: string;
 }
+
+export interface HardwareEngineReport {
+  cpu: { processor: string; cores: number };
+  memory: { total_gb: number; available_gb: number };
+  disk: { path: string; free_gb: number };
+  gpu: {
+    has_nvidia_gpu: boolean;
+    gpu_name: string | null;
+    vram_total_mb: number;
+    vram_free_mb: number;
+    driver_version: string | null;
+    cuda_available: boolean;
+    fp16_supported: boolean;
+  };
+  python: { backend_version: string; python310_found: boolean };
+  musetalk: {
+    python310_executable: string | null;
+    venv310_ready: boolean;
+    venv310_path: string;
+    repo_ready: boolean;
+    repo_path: string;
+    weights_ready: boolean;
+    unet_v15_ready: boolean;
+    vae_ready: boolean;
+    whisper_ready: boolean;
+    torch_version: string | null;
+    torch_cuda_available: boolean;
+  };
+  warnings: string[];
+  licenses: {
+    id: string;
+    name: string;
+    code_license: string;
+    weights_license: string;
+    commercial_allowed: boolean;
+    enabled: boolean;
+  }[];
+}
